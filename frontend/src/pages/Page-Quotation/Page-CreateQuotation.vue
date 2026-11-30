@@ -172,7 +172,7 @@
 
             <!-- ================= STEP 2 ================= -->
             <v-window-item :value="2">
-              <v-row dense>
+              <v-row dense class="mt-2">
                 <v-col cols="12" md="6">
                   <v-file-input
                     label="File BOM khách hàng (.xlsx, .xls, .csv)"
@@ -198,15 +198,18 @@
                     @update:modelValue="changeHeaderRow"
                   />
                 </v-col>
-                <v-col cols="12" md="3" class="d-flex align-center">
-                  <v-chip
-                    v-if="fileName"
-                    color="success"
-                    variant="tonal"
-                    size="small"
-                  >
-                    {{ fileName }}
-                  </v-chip>
+                <v-col cols="12" md="3">
+                  <v-select
+                    :model-value="sheetName"
+                    :items="sheetOptions"
+                    item-title="title"
+                    item-value="value"
+                    label="Sheet dữ liệu"
+                    variant="outlined"
+                    density="compact"
+                    hide-details
+                    @update:model-value="changeSheet"
+                  />
                 </v-col>
               </v-row>
 
@@ -1269,6 +1272,9 @@ const form = reactive({
 
 const {
   fileName,
+  sheetName,
+  sheetNames,
+  sheetOptions,
   headerRow,
   mapping,
   rowOptions,
@@ -1277,6 +1283,7 @@ const {
   error: bomError,
   loadFile,
   changeHeaderRow,
+  changeSheet,
   buildLines,
 } = useBomImport();
 

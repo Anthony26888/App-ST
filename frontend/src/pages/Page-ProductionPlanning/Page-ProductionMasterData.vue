@@ -596,6 +596,7 @@ import ButtonCancel from '@/components/Button-Cancel.vue';
 import ButtonSave from '@/components/Button-Save.vue';
 import ButtonEdit from '@/components/Button-Edit.vue';
 import ButtonRemove from '@/components/Button-Remove.vue';
+import ButtonDelete from '@/components/Button-Delete.vue';
 
 const api = useProductionPlanningApi();
 
@@ -646,11 +647,6 @@ const stationForm = reactive({
   batch_size: null,
   is_active: true,
 });
-
-const measurementModes = [
-  { value: 'PER_PCS', label: 'Per PCS' },
-  { value: 'BATCH', label: 'Theo lô (batch)' },
-];
 
 const throughputTimeUnits = [
   { value: 'HOUR', title: 'Giờ' },

@@ -30,6 +30,9 @@ function findHeader(headers, regex, used) {
 
 export function useBomImport() {
   const fileName = ref("");
+  let workbookData = null;
+  const sheetName = ref("");
+  const sheetNames = ref([]);
   const rawRows = ref([]);
   const previewRows = ref([]);
   const headerRow = ref(0);
@@ -43,6 +46,13 @@ export function useBomImport() {
       value: index,
     }));
   });
+
+  const sheetOptions = computed(() =>
+    sheetNames.value.map((name) => ({
+      title: name,
+      value: name,
+    })),
+  );
 
   const columnOptions = computed(() => {
     const row = rawRows.value[headerRow.value] || [];
@@ -95,32 +105,59 @@ export function useBomImport() {
     mapping.value = next;
   }
 
-  async function loadFile(file) {
-    error.value = "";
-    if (!file) {
-      fileName.value = "";
+  function parseSheet(name) {
+    const worksheet = workbookData?.Sheets?.[name];
+    if (!worksheet) {
       rawRows.value = [];
       previewRows.value = [];
       return;
     }
+    const rows = XLSX.utils.sheet_to_json(worksheet, {
+      header: 1,
+      defval: "",
+      blankrows: true,
+      raw: false,
+    });
+    rawRows.value = rows;
+    headerRow.value = 0;
+    previewRows.value = rows.slice(0, 12);
+    mapping.value = { ...EMPTY_MAPPING };
+    autoMap();
+  }
+
+  function changeSheet(name) {
+    if (!name || !workbookData?.Sheets?.[name]) return;
+    error.value = "";
+    sheetName.value = name;
+    parseSheet(name);
+  }
+
+  async function loadFile(file) {
+    error.value = "";
+    if (!file) {
+      fileName.value = "";
+      workbookData = null;
+      sheetName.value = "";
+      sheetNames.value = [];
+      rawRows.value = [];
+      previewRows.value = [];
+      headerRow.value = 0;
+      mapping.value = { ...EMPTY_MAPPING };
+      return;
+    }
     try {
       const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: "array" });
-      const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
-      const rows = XLSX.utils.sheet_to_json(worksheet, {
-        header: 1,
-        defval: "",
-        blankrows: true,
-        raw: false,
-      });
-      rawRows.value = rows;
-      headerRow.value = 0;
-      previewRows.value = rows.slice(0, 12);
+      workbookData = XLSX.read(buffer, { type: "array" });
+      sheetNames.value = workbookData.SheetNames || [];
+      const selectedName = sheetNames.value[0] || "";
+      sheetName.value = selectedName;
       fileName.value = file.name;
-      autoMap();
+      parseSheet(selectedName);
     } catch (err) {
       console.error("Đọc BOM lỗi:", err);
+      workbookData = null;
+      sheetName.value = "";
+      sheetNames.value = [];
       error.value = "Không đọc được file BOM. Vui lòng kiểm tra lại file Excel.";
     }
   }
@@ -165,6 +202,9 @@ export function useBomImport() {
 
   function reset() {
     fileName.value = "";
+    workbookData = null;
+    sheetName.value = "";
+    sheetNames.value = [];
     rawRows.value = [];
     previewRows.value = [];
     headerRow.value = 0;
@@ -174,6 +214,9 @@ export function useBomImport() {
 
   return {
     fileName,
+    sheetName,
+    sheetNames,
+    sheetOptions,
     rawRows,
     previewRows,
     headerRow,
@@ -184,6 +227,7 @@ export function useBomImport() {
     mappedPreview,
     loadFile,
     changeHeaderRow,
+    changeSheet,
     buildLines,
     autoMap,
     reset,
