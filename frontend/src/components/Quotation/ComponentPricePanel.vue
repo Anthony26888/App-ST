@@ -569,7 +569,7 @@ const props = defineProps({
   quoteId: { type: [Number, String], required: true },
   quoteNo: { type: String, default: '' },
 });
-const emit = defineEmits(['updated', 'totals']);
+const emit = defineEmits(['updated', 'totals', 'draft-expired']);
 
 const Url = import.meta.env.VITE_API_URL;
 
@@ -915,6 +915,21 @@ async function saveManualPrice() {
   }
 }
 
+function isDraftMissing(error) {
+  const status = Number(error?.response?.status);
+  const message = String(error?.response?.data?.error || '');
+  return status === 404 && /Không tìm thấy báo giá/i.test(message);
+}
+
+function applyRequestError(error, fallback) {
+  if (isDraftMissing(error)) {
+    componentError.value = 'Bản nháp đã hết hạn, vui lòng nhập lại BOM.';
+    emit('draft-expired');
+    return;
+  }
+  componentError.value = error.response?.data?.error || fallback;
+}
+
 async function loadComponentPrices() {
   componentLoading.value = true;
   try {
@@ -935,8 +950,7 @@ async function loadComponentPrices() {
     emitTotals();
     return data;
   } catch (error) {
-    componentError.value =
-      error.response?.data?.error || 'Không tải được giá linh kiện';
+    applyRequestError(error, 'Không tải được giá linh kiện');
     return null;
   } finally {
     componentLoading.value = false;
@@ -976,8 +990,7 @@ async function fetchDigikeyPrices(force = true) {
     await loadComponentPrices();
     emit('updated', data);
   } catch (error) {
-    componentError.value =
-      error.response?.data?.error || 'Không lấy được giá DigiKey/Mouser';
+    applyRequestError(error, 'Không lấy được giá DigiKey/Mouser');
   } finally {
     componentFetching.value = false;
   }

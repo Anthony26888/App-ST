@@ -325,6 +325,7 @@
                 :quote-no="draftQuoteNo"
                 @updated="onComponentPricesUpdated"
                 @totals="onComponentPriceTotals"
+                @draft-expired="onDraftExpired"
               />
               <v-alert v-else type="info" variant="tonal" density="compact">
                 Đang chuẩn bị báo giá nháp để lấy giá linh kiện...
@@ -1271,9 +1272,7 @@ const form = reactive({
 });
 
 const {
-  fileName,
   sheetName,
-  sheetNames,
   sheetOptions,
   headerRow,
   mapping,
@@ -2170,6 +2169,48 @@ function onComponentPricesUpdated(data) {
   snackbarSuccess.value = true;
 }
 
+function isDraftMissingError(error) {
+  const status = Number(error?.response?.status);
+  const responseMessage = String(error?.response?.data?.error || '');
+  return status === 404 && /Không tìm thấy báo giá/i.test(responseMessage);
+}
+
+function clearDraftState() {
+  if (draftPersistTimer) {
+    window.clearTimeout(draftPersistTimer);
+    draftPersistTimer = null;
+  }
+  draftPersistPromise = null;
+  draftId.value = null;
+  draftQuoteNo.value = '';
+  componentPriceTotalVnd.value = 0;
+  sessionStorage.removeItem(DRAFT_ID_KEY);
+  sessionStorage.removeItem(DRAFT_QUOTE_NO_KEY);
+}
+
+function onDraftExpired() {
+  clearDraftState();
+  step.value = 2;
+  errorMessage.value = 'Bản nháp đã hết hạn, vui lòng nhập lại BOM.';
+  snackbarFailed.value = true;
+}
+
+async function validateStoredDraft(id) {
+  try {
+    await axios.get(`${Url}/Quotation/Quotes/${id}`);
+    return true;
+  } catch (error) {
+    if (isDraftMissingError(error)) {
+      clearDraftState();
+      errorMessage.value = 'Bản nháp cũ không còn tồn tại, vui lòng tạo lại.';
+      snackbarFailed.value = true;
+      return false;
+    }
+    console.error(error);
+    return true;
+  }
+}
+
 async function loadComponentPriceTotal() {
   if (!draftId.value) return;
   try {
@@ -2178,6 +2219,10 @@ async function loadComponentPriceTotal() {
     );
     componentPriceTotalVnd.value = Number(data.component_price_total_vnd) || 0;
   } catch (error) {
+    if (isDraftMissingError(error)) {
+      onDraftExpired();
+      return;
+    }
     console.error(error);
   }
 }
@@ -2188,6 +2233,10 @@ async function persistDraft() {
   draftPersistPromise = axios
     .put(`${Url}/Quotation/Quotes/${draftId.value}`, buildPayload())
     .catch((error) => {
+      if (isDraftMissingError(error)) {
+        onDraftExpired();
+        return;
+      }
       console.error(error);
     })
     .finally(() => {
@@ -2294,6 +2343,10 @@ async function save(exportAfter) {
     }
     router.push(`/Bao-gia/${data.id}`);
   } catch (error) {
+    if (isDraftMissingError(error)) {
+      onDraftExpired();
+      return;
+    }
     console.error(error);
     errorMessage.value = error.response?.data?.error || 'Lưu báo giá thất bại';
     snackbarFailed.value = true;
@@ -2304,7 +2357,7 @@ async function save(exportAfter) {
 
 onMounted(async () => {
   const storedDraftId = Number(sessionStorage.getItem(DRAFT_ID_KEY));
-  if (storedDraftId > 0) {
+  if (storedDraftId > 0 && (await validateStoredDraft(storedDraftId))) {
     draftId.value = storedDraftId;
     draftQuoteNo.value = sessionStorage.getItem(DRAFT_QUOTE_NO_KEY) || '';
   }
