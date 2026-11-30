@@ -174,14 +174,40 @@
           <div class="d-flex align-center ga-2 mb-2">
             <span class="text-subtitle-2">Danh sách linh kiện</span>
             <v-chip size="x-small" variant="tonal">
-              {{ project.items?.length || 0 }}
+              {{ filteredItems.length }} / {{ project.items?.length || 0 }}
             </v-chip>
             <v-spacer />
+            <v-menu location="bottom start">
+              <template #activator="{ props: menuProps }">
+                <v-btn
+                  v-bind="menuProps"
+                  icon="mdi-filter-variant"
+                  variant="text"
+                  size="small"
+                  :color="statusFilter !== 'all' ? 'primary' : undefined"
+                  v-tooltip:top="`Lọc: ${currentFilterLabel}`"
+                />
+              </template>
+              <v-list density="compact" nav>
+                <v-list-item
+                  v-for="opt in filterOptions"
+                  :key="opt.value"
+                  :title="opt.title"
+                  :active="statusFilter === opt.value"
+                  @click="statusFilter = opt.value"
+                >
+                  <template #prepend>
+                    <v-icon v-if="statusFilter === opt.value" size="small">mdi-check</v-icon>
+                    <span v-else style="width: 24px" />
+                  </template>
+                </v-list-item>
+              </v-list>
+            </v-menu>
             <InputSearch v-model="search" />
           </div>
 
           <PurchaseItemsTable
-            :items="project.items || []"
+            :items="filteredItems"
             :loading="loading"
             :search="search"
             :items-per-page="25"
@@ -263,7 +289,7 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import axios from "axios";
 import { useRoute, useRouter } from "vue-router";
 import PageHeader from "@/components/Page-Header.vue";
@@ -305,6 +331,28 @@ const errorMessage = ref("");
 const dialogEdit = ref(false);
 const editItem = ref(null);
 const editQty = ref(0);
+
+const statusFilter = ref("all");
+
+const filterOptions = [
+  { title: "Tất cả", value: "all" },
+  { title: "Có giá DigiKey", value: "MATCHED" },
+  { title: "Áp dụng MOQ", value: "MOQ_APPLIED" },
+  { title: "Chỉ có giá BG", value: "QUOTE_ONLY" },
+  { title: "Giá tham khảo", value: "REFERENCE_PRICE" },
+  { title: "Chưa có giá", value: "NO_PRICE" },
+];
+
+const filteredItems = computed(() => {
+  const items = project.value?.items || [];
+  if (statusFilter.value === "all") return items;
+  return items.filter((item) => item.status === statusFilter.value);
+});
+
+const currentFilterLabel = computed(() => {
+  const opt = filterOptions.find((o) => o.value === statusFilter.value);
+  return opt?.title || "Tất cả";
+});
 
 const dialogImage = ref(false);
 const imageSrc = ref("");

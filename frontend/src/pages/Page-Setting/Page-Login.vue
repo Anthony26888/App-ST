@@ -19,7 +19,12 @@
             </v-avatar>
             <span class="login-brand-name">SUPER TEC ERP</span>
             <v-spacer></v-spacer>
-            <v-chip size="small" variant="outlined" color="white" class="text-caption">
+            <v-chip
+              size="small"
+              variant="outlined"
+              color="white"
+              class="text-caption"
+            >
               v2.0 ERP
             </v-chip>
           </div>
@@ -34,17 +39,13 @@
               Theo dõi đơn hàng &amp; sản xuất thời gian thực.
             </h1>
             <p class="login-hero-sub">
-              Quản lý PO, lịch giao hàng, tiến độ sản xuất và tồn kho —
-              minh bạch, đồng bộ trong một nền tảng duy nhất.
+              Quản lý PO, lịch giao hàng, tiến độ sản xuất và tồn kho — minh
+              bạch, đồng bộ trong một nền tảng duy nhất.
             </p>
 
             <!-- Features glass -->
             <div class="login-features">
-              <div
-                v-for="f in features"
-                :key="f.title"
-                class="login-feature"
-              >
+              <div v-for="f in features" :key="f.title" class="login-feature">
                 <v-avatar size="36" rounded="lg" class="login-feature-icon">
                   <v-icon size="20" color="white">{{ f.icon }}</v-icon>
                 </v-avatar>
@@ -68,7 +69,11 @@
       </v-col>
 
       <!-- Right: Form -->
-      <v-col cols="12" lg="6" class="d-flex align-center justify-center pa-4 pa-md-8">
+      <v-col
+        cols="12"
+        lg="6"
+        class="d-flex align-center justify-center pa-4 pa-md-8"
+      >
         <v-card
           class="login-card rounded-xl"
           :elevation="mdAndDown ? 0 : 6"
@@ -171,7 +176,7 @@
                 <template v-slot:prepend v-if="!DialogLoading">
                   <v-icon>mdi-login</v-icon>
                 </template>
-                {{ DialogLoading ? "Đang xử lý..." : "Đăng Nhập" }}
+                {{ DialogLoading ? 'Đang xử lý...' : 'Đăng Nhập' }}
               </v-btn>
             </v-form>
           </v-card-text>
@@ -209,22 +214,22 @@
 </template>
 
 <script setup>
-import axios from "axios";
-import { ref, onMounted, computed } from "vue";
-import { useRouter } from "vue-router";
-import InputField from "@/components/Input-Field.vue";
-import Loading from "@/components/Loading.vue";
-import ThemeToggle from "@/components/Theme-Toggle.vue";
-import { useDisplay } from "vuetify";
+import axios from 'axios';
+import { ref, onMounted, computed } from 'vue';
+import { useRouter } from 'vue-router';
+import InputField from '@/components/Input-Field.vue';
+import Loading from '@/components/Loading.vue';
+import ThemeToggle from '@/components/Theme-Toggle.vue';
+import { useDisplay } from 'vuetify';
 
 const { mdAndDown } = useDisplay();
 
 const router = useRouter();
 const Url = import.meta.env.VITE_API_URL;
-const Username = ref("");
-const Password = ref("");
+const Username = ref('');
+const Password = ref('');
 const DialogLoading = ref(false);
-const TextError = ref("");
+const TextError = ref('');
 const rememberMe = ref(false);
 const showPassword = ref(false);
 const DialogKicked = ref(false);
@@ -232,18 +237,30 @@ const DialogKicked = ref(false);
 const currentYear = computed(() => new Date().getFullYear());
 
 const features = [
-  { icon: "mdi-speedometer", title: "Hiệu năng cao", desc: "Xử lý dữ liệu nhanh chóng" },
-  { icon: "mdi-security", title: "Bảo mật", desc: "Mã hóa dữ liệu đầu cuối" },
-  { icon: "mdi-chart-line", title: "Phân tích dữ liệu", desc: "Báo cáo chi tiết realtime" },
-  { icon: "mdi-sync", title: "Đồng bộ dữ liệu", desc: "Cập nhật thời gian thực" },
+  {
+    icon: 'mdi-speedometer',
+    title: 'Hiệu năng cao',
+    desc: 'Xử lý dữ liệu nhanh chóng',
+  },
+  { icon: 'mdi-security', title: 'Bảo mật', desc: 'Mã hóa dữ liệu đầu cuối' },
+  {
+    icon: 'mdi-chart-line',
+    title: 'Phân tích dữ liệu',
+    desc: 'Báo cáo chi tiết realtime',
+  },
+  {
+    icon: 'mdi-sync',
+    title: 'Đồng bộ dữ liệu',
+    desc: 'Cập nhật thời gian thực',
+  },
 ];
 
 onMounted(() => {
-  if (localStorage.getItem("sessionKicked") === "1") {
-    localStorage.removeItem("sessionKicked");
+  if (localStorage.getItem('sessionKicked') === '1') {
+    localStorage.removeItem('sessionKicked');
     DialogKicked.value = true;
   }
-  const remembered = localStorage.getItem("rememberedUser");
+  const remembered = localStorage.getItem('rememberedUser');
   if (remembered) {
     Username.value = remembered;
     rememberMe.value = true;
@@ -252,7 +269,7 @@ onMounted(() => {
 
 const login = async () => {
   if (!Username.value || !Password.value) {
-    TextError.value = "Vui lòng nhập tên đăng nhập và mật khẩu";
+    TextError.value = 'Vui lòng nhập tên đăng nhập và mật khẩu';
     return;
   }
 
@@ -264,18 +281,18 @@ const login = async () => {
 
   try {
     const res = await axios.post(`${Url}/Users/login`, formData);
-    localStorage.setItem("token", res.data.token);
-    localStorage.setItem("SessionId", res.data.sessionId);
-    localStorage.setItem("User", Username.value);
+    localStorage.setItem('token', res.data.token);
+    localStorage.setItem('SessionId', res.data.sessionId);
+    localStorage.setItem('User', Username.value);
     if (rememberMe.value) {
-      localStorage.setItem("rememberedUser", Username.value);
+      localStorage.setItem('rememberedUser', Username.value);
     } else {
-      localStorage.removeItem("rememberedUser");
+      localStorage.removeItem('rememberedUser');
     }
     FetchUser();
   } catch (err) {
     TextError.value =
-      err.response?.data?.error || "Đăng nhập thất bại. Vui lòng thử lại.";
+      err.response?.data?.error || 'Đăng nhập thất bại. Vui lòng thử lại.';
     DialogLoading.value = false;
   }
 };
@@ -287,27 +304,27 @@ const FetchUser = async () => {
     const LevelUser = Detail_User[0].Level;
 
     const routes = {
-      Admin: { path: "/Kiem-tra-so-lieu", title: "Kiểm tra số liệu" },
-      "Kế hoạch": { path: "/Kiem-tra-so-lieu", title: "Kiểm tra số liệu" },
-      "Quản lý": { path: "/Du-an", title: "Du-an" },
-      "Kinh doanh": { path: "/Du-an", title: "Du-an" },
-      "Thủ kho": { path: "/Ton-kho", title: "Tồn kho" },
-      "Quản lý kinh doanh": { path: "/Du-an", title: "Du-an" },
-      "Nhân viên": {
-        path: "/Danh-sach-cong-viec",
-        title: "Danh sách công việc",
+      Admin: { path: '/Bao-gia', title: 'Báo giá' },
+      'Kế hoạch': { path: '/Kiem-tra-so-lieu', title: 'Kiểm tra số liệu' },
+      'Quản lý': { path: '/Du-an', title: 'Du-an' },
+      'Kinh doanh': { path: '/Du-an', title: 'Du-an' },
+      'Thủ kho': { path: '/Ton-kho', title: 'Tồn kho' },
+      'Quản lý kinh doanh': { path: '/Du-an', title: 'Du-an' },
+      'Nhân viên': {
+        path: '/Danh-sach-cong-viec',
+        title: 'Danh sách công việc',
       },
-      "Quản lý sản xuất": { path: "/San-xuat", title: "Sản xuất" },
-      "Quản lý bảo trì": { path: "/Danh-sach-pnp", title: "Danh sách PnP" },
-      "Quản lý QC": { path: "/Danh-sach-pnp-qc", title: "Kiểm tra PnP QC" },
+      'Quản lý sản xuất': { path: '/San-xuat', title: 'Sản xuất' },
+      'Quản lý bảo trì': { path: '/Bao-tri', title: 'Bảo trì' },
+      'Quản lý QC': { path: '/Danh-sach-pnp-qc', title: 'Kiểm tra PnP QC' },
     };
 
-    const route = routes[LevelUser] || { path: "/", title: "Kiểm tra số liệu" };
+    const route = routes[LevelUser] || { path: '/', title: 'Kiểm tra số liệu' };
     router.push(route.path);
-    localStorage.setItem("titleNavigation", route.title);
+    localStorage.setItem('titleNavigation', route.title);
     DialogLoading.value = false;
   } catch (error) {
-    console.error("Error fetching user data:", error);
+    console.error('Error fetching user data:', error);
     DialogLoading.value = false;
   }
 };

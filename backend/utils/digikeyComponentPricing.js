@@ -80,7 +80,8 @@ function hasProductInfoWarning(value) {
 
 function isMyListsPriceRow(row) {
   const source = String(row?.price_source || "").trim();
-  if (source && source !== "mylists") return false;
+  if (source === "manual") return toNumber(row?.extended_price_usd) > 0;
+  if (source && source !== "mylists" && source !== "mouser") return false;
   if (hasProductInfoWarning(row?.warnings)) return false;
   return toNumber(row?.extended_price_usd) > 0;
 }

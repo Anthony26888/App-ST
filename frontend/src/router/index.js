@@ -43,6 +43,11 @@ import PageQuotation from "@/pages/Page-Quotation/Page-Quotation.vue";
 import PageCreateQuotation from "@/pages/Page-Quotation/Page-CreateQuotation.vue";
 import PageDetailQuotation from "@/pages/Page-Quotation/Page-DetailQuotation.vue";
 import PagePriceBook from "@/pages/Page-Quotation/Page-PriceBook.vue";
+import PageProductionPlanList from "@/pages/Page-ProductionPlanning/Page-ProductionPlanList.vue";
+import PageProductionPlanCreate from "@/pages/Page-ProductionPlanning/Page-ProductionPlanCreate.vue";
+import PageProductionPlanDetail from "@/pages/Page-ProductionPlanning/Page-ProductionPlanDetail.vue";
+import PageProductionMasterData from "@/pages/Page-ProductionPlanning/Page-ProductionMasterData.vue";
+import PageProductionPlanApprovals from "@/pages/Page-ProductionPlanning/Page-ProductionPlanApprovals.vue";
 
 const routes = [
   {
@@ -240,6 +245,35 @@ const routes = [
         name: "DetailList",
         meta: { requiresAuth: true, section: 'Sản xuất' },
         component: PageDetailCounting,
+      },
+      {
+        path: "/Ke-hoach-san-xuat",
+        name: "ProductionPlanning",
+        meta: { requiresAuth: true, section: 'Sản xuất' },
+        component: PageProductionPlanList,
+      },
+      {
+        path: "/Ke-hoach-san-xuat/Tao-moi",
+        name: "CreateProductionPlan",
+        meta: { requiresAuth: true, section: 'Sản xuất' },
+        component: PageProductionPlanCreate,
+      },
+      {
+        path: "/Ke-hoach-san-xuat/Danh-muc",
+        name: "ProductionPlanningMasterData",
+        meta: { requiresAuth: true, section: 'Sản xuất' },
+        component: PageProductionMasterData,
+      },      {
+        path: "/Ke-hoach-san-xuat/Duyet",
+        name: "ProductionPlanningApprovals",
+        meta: { requiresAuth: true, section: 'Sản xuất' },
+        component: PageProductionPlanApprovals,
+      },
+      {
+        path: "/Ke-hoach-san-xuat/:id",
+        name: "ProductionPlanDetail",
+        meta: { requiresAuth: true, section: 'Sản xuất' },
+        component: PageProductionPlanDetail,
       },
       {
         path: "/Bao-cao-san-xuat",

@@ -18,6 +18,10 @@ module.exports = (io) => {
   // ---------- Customers ----------
   router.get("/Customers", requireAuthStrict, requireSession(), controller.customers);
 
+  // ---------- Sale settings ----------
+  router.get("/SaleSettings", requireAuthStrict, requireSession(), controller.getSaleSettings);
+  router.put("/SaleSettings", requireAuthStrict, requireSession(), controller.updateSaleSettings);
+
   // ---------- Price books ----------
   router.get("/PriceBook/List", requireAuthStrict, requireSession(), controller.listPriceBooks);
   router.get("/PriceBook/:id", requireAuthStrict, requireSession(), controller.getPriceBook);
@@ -33,19 +37,32 @@ module.exports = (io) => {
   router.post("/PriceBook/:id/Override", requireAuthStrict, requireSession(), controller.createOverride);
   router.delete("/PriceBook/Override/:overrideId", requireAuthStrict, requireSession(), controller.deleteOverride);
 
+  // ---------- Learned MPN pad/process ----------
+  router.get("/Parts/Learned", requireAuthStrict, requireSession(), controller.learnedParts);
+  router.put("/Parts/Learned/:id", requireAuthStrict, requireSession(), controller.updateLearnedPart);
+
   // ---------- BOM resolver ----------
   router.post("/ResolveBom", requireAuthStrict, requireSession(), controller.resolveBom);
+  router.post("/AI/PadProcess", requireAuthStrict, requireSession(), controller.aiPadProcess);
 
   // ---------- Quotations ----------
+  router.get(
+    "/ExchangeRate/Vietcombank",
+    requireAuthStrict,
+    requireSession(),
+    controller.getVietcombankRate,
+  );
   router.get("/Quotes", requireAuthStrict, requireSession(), controller.listQuotes);
   router.post("/Quotes", requireAuthStrict, requireSession(), controller.createQuote);
   router.get("/Quotes/:id", requireAuthStrict, requireSession(), controller.getQuote);
   router.put("/Quotes/:id", requireAuthStrict, requireSession(), controller.updateQuote);
+  router.put("/Quotes/:id/Info", requireAuthStrict, requireSession(), controller.updateQuoteInfo);
   router.delete("/Quotes/:id", requireAuthStrict, requireSession(), controller.deleteQuote);
   router.post("/Quotes/:id/Clone", requireAuthStrict, requireSession(), controller.cloneQuote);
   router.put("/Quotes/:id/Status", requireAuthStrict, requireSession(), controller.updateStatus);
   router.get("/Quotes/:id/Audit", requireAuthStrict, requireSession(), controller.getAudit);
   router.get("/Quotes/:id/Export", requireAuthStrict, requireSession(), controller.exportQuote);
+  router.post("/Quotes/ExportConsolidated", requireAuthStrict, requireSession(), controller.exportConsolidatedQuotes);
   router.get(
     "/Quotes/:id/UnmappedExport",
     requireAuthStrict,
@@ -72,6 +89,18 @@ module.exports = (io) => {
     requireSession(),
     uploadComponentPrice.single("file"),
     componentPriceController.importManual,
+  );
+  router.post(
+    "/Quotes/:id/ComponentPrices/Manual",
+    requireAuthStrict,
+    requireSession(),
+    componentPriceController.saveManual,
+  );
+  router.put(
+    "/Quotes/:id/ComponentPrices/Manual/:priceId",
+    requireAuthStrict,
+    requireSession(),
+    componentPriceController.saveManual,
   );
   router.put(
     "/Quotes/:id/ComponentPrices/ExchangeRate",

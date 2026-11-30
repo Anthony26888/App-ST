@@ -113,6 +113,235 @@
           </v-card-text>
         </v-card>
 
+        <v-card variant="outlined" class="rounded-xl mb-4">
+          <v-card-title class="d-flex align-center flex-wrap ga-2">
+            <v-icon color="primary">mdi-storefront-outline</v-icon>
+            <span class="text-subtitle-1 font-weight-bold">Kết nối Mouser</span>
+            <v-chip
+              size="small"
+              variant="tonal"
+              :color="mouserStatus?.configured ? 'success' : 'grey'"
+            >
+              {{ mouserStatus?.configured ? 'Đã cấu hình' : 'Chưa cấu hình' }}
+            </v-chip>
+            <v-spacer />
+            <v-btn
+              variant="tonal"
+              color="primary"
+              size="small"
+              prepend-icon="mdi-lan-connect"
+              :loading="mouserTesting"
+              :disabled="!mouserStatus?.configured"
+              @click="testMouserConnection"
+            >
+              Kiểm tra kết nối
+            </v-btn>
+          </v-card-title>
+          <v-card-text class="pt-0 text-body-2">
+            <v-alert
+              v-if="mouserMessage"
+              type="success"
+              variant="tonal"
+              density="compact"
+              class="mb-3"
+              closable
+              @click:close="mouserMessage = ''"
+            >
+              {{ mouserMessage }}
+            </v-alert>
+            <v-alert
+              v-if="mouserError"
+              type="error"
+              variant="tonal"
+              density="compact"
+              class="mb-3"
+              closable
+              @click:close="mouserError = ''"
+            >
+              {{ mouserError }}
+            </v-alert>
+            <div class="d-flex flex-wrap ga-6">
+              <div>
+                <div class="text-caption text-medium-emphasis">API key</div>
+                <div class="font-weight-medium">
+                  {{ mouserStatus?.api_key_hint || '—' }}
+                </div>
+              </div>
+              <div>
+                <div class="text-caption text-medium-emphasis">Trạng thái</div>
+                <div class="font-weight-medium">
+                  {{ mouserStatus?.configured ? 'Sẵn sàng' : 'Chưa cấu hình' }}
+                </div>
+              </div>
+            </div>
+            <div
+              v-if="mouserStatus && !mouserStatus.configured"
+              class="text-caption text-error mt-2"
+            >
+              Backend chưa cấu hình MOUSER_API_KEY trong .env.secrets.
+            </div>
+            <div class="text-caption text-medium-emphasis mt-2">
+              Mouser dùng API key cấu hình ở backend, không hiển thị ra trình
+              duyệt. Khi DigiKey không có giá, hệ thống tự lấy giá Mouser.
+            </div>
+          </v-card-text>
+        </v-card>
+
+        <v-card
+          v-if="isAdmin"
+          variant="outlined"
+          class="rounded-xl mb-4"
+        >
+          <v-card-title class="d-flex align-center flex-wrap ga-2">
+            <v-icon color="secondary">mdi-robot-outline</v-icon>
+            <span class="text-subtitle-1 font-weight-bold"
+              >AI ước tính thời gian định mức</span
+            >
+            <v-chip
+              size="small"
+              variant="tonal"
+              :color="
+                aiSettings?.enabled && aiSettings?.has_api_key
+                  ? 'success'
+                  : aiSettings?.enabled
+                    ? 'warning'
+                    : 'grey'
+              "
+            >
+              {{
+                aiSettings?.enabled && aiSettings?.has_api_key
+                  ? "Đã bật"
+                  : aiSettings?.enabled
+                    ? "Thiếu API key"
+                    : "Đang tắt"
+              }}
+            </v-chip>
+            <v-spacer />
+            <v-btn
+              variant="tonal"
+              color="primary"
+              size="small"
+              prepend-icon="mdi-connection-test"
+              :loading="aiTesting"
+              @click="testAiConnection"
+            >
+              Kiểm tra kết nối
+            </v-btn>
+          </v-card-title>
+          <v-card-text class="pt-0">
+            <v-alert
+              v-if="aiMessage"
+              type="success"
+              variant="tonal"
+              density="compact"
+              class="mb-3"
+              closable
+              @click:close="aiMessage = ''"
+            >
+              {{ aiMessage }}
+            </v-alert>
+            <v-alert
+              v-if="aiError"
+              type="error"
+              variant="tonal"
+              density="compact"
+              class="mb-3"
+              closable
+              @click:close="aiError = ''"
+            >
+              {{ aiError }}
+            </v-alert>
+
+            <v-row dense>
+              <v-col cols="12" md="4">
+                <v-select
+                  v-model="aiForm.provider"
+                  :items="aiProviders"
+                  item-title="label"
+                  item-value="value"
+                  label="Nhà cung cấp AI"
+                  density="compact"
+                  variant="outlined"
+                  hide-details
+                  @update:model-value="applyProviderPreset"
+                />
+              </v-col>
+              <v-col cols="12" md="4">
+                <v-text-field
+                  v-model="aiForm.base_url"
+                  label="Base URL"
+                  density="compact"
+                  variant="outlined"
+                  hide-details
+                  placeholder="https://api.groq.com/openai/v1"
+                />
+              </v-col>
+              <v-col cols="12" md="4">
+                <v-text-field
+                  v-model="aiForm.model"
+                  label="Model"
+                  density="compact"
+                  variant="outlined"
+                  hide-details
+                  placeholder="llama-3.1-8b-instant"
+                />
+              </v-col>
+              <v-col cols="12" md="8">
+                <v-text-field
+                  v-model="aiForm.api_key"
+                  label="API key"
+                  type="password"
+                  density="compact"
+                  variant="outlined"
+                  hide-details
+                  autocomplete="off"
+                  :placeholder="aiSettings?.has_api_key ? 'Đã lưu (nhập mới để thay)' : ''"
+                />
+              </v-col>
+              <v-col cols="12" md="4">
+                <v-switch
+                  v-model="aiForm.enabled"
+                  label="Bật tính năng AI"
+                  color="primary"
+                  density="compact"
+                  hide-details
+                  inset
+                />
+              </v-col>
+            </v-row>
+
+            <div class="d-flex flex-wrap ga-2 mt-4">
+              <v-btn
+                color="primary"
+                variant="flat"
+                size="small"
+                prepend-icon="mdi-content-save-outline"
+                :loading="aiSaving"
+                @click="saveAiSettings"
+              >
+                Lưu cấu hình
+              </v-btn>
+              <v-btn
+                v-if="aiSettings?.has_api_key"
+                color="error"
+                variant="tonal"
+                size="small"
+                prepend-icon="mdi-delete-outline"
+                :loading="aiSaving"
+                @click="clearAiSettings"
+              >
+                Xoá cấu hình
+              </v-btn>
+            </div>
+
+            <div class="text-caption text-medium-emphasis mt-3">
+              API key được mã hoá AES-256-GCM và lưu ở backend, không hiển thị
+              ra trình duyệt. Chỉ dùng cho suy luận thời gian định mức của
+              công đoạn trong module Kế hoạch sản xuất.
+            </div>
+          </v-card-text>
+        </v-card>
+
         <v-list density="compact">
           <v-list-subheader>Thành viên sử dụng phần mềm</v-list-subheader>
 
@@ -376,7 +605,7 @@
 // ===== IMPORTS =====
 // Core dependencies
 import axios from "axios";
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 // Components
@@ -388,10 +617,6 @@ import SnackbarSuccess from "@/components/Snackbar-Success.vue";
 import SnackbarFailed from "@/components/Snackbar-Failed.vue";
 import Loading from "@/components/Loading.vue";
 import BaseDialog from "@/components/BaseDialog.vue";
-import { useDisplay } from "vuetify";
-
-// ===== DISPLAY =====
-const { lgAndUp } = useDisplay();
 
 // ===== STATE MANAGEMENT =====
 // API Configuration
@@ -404,6 +629,116 @@ const digikeyStatus = ref(null);
 const digikeyLoading = ref(false);
 const digikeyMessage = ref("");
 const digikeyError = ref("");
+
+// ===== MOUSER =====
+const mouserStatus = ref(null);
+const mouserTesting = ref(false);
+const mouserMessage = ref("");
+const mouserError = ref("");
+
+// ===== AI (ước tính TG định mức cho Production Planning) =====
+const aiSettings = ref(null);
+const aiSaving = ref(false);
+const aiTesting = ref(false);
+const aiMessage = ref("");
+const aiError = ref("");
+const aiForm = reactive({
+  provider: "groq",
+  base_url: "",
+  model: "",
+  api_key: "",
+  enabled: false,
+});
+
+const aiProviders = computed(() =>
+  (aiSettings.value?.presets || []).map((preset) => ({
+    value: preset.value,
+    label: preset.label,
+    base_url: preset.base_url,
+    model: preset.model,
+  })),
+);
+
+const isAdmin = computed(
+  () => localStorage.getItem("LevelUser") === "Admin",
+);
+
+async function loadAiSettings() {
+  try {
+    const { data } = await axios.get(`${Url}/Settings/AI`);
+    aiSettings.value = data;
+    aiForm.provider = data.provider || "groq";
+    aiForm.base_url = data.base_url || "";
+    aiForm.model = data.model || "";
+    aiForm.enabled = !!data.enabled;
+  } catch (error) {
+    aiError.value =
+      error.response?.data?.error || "Không tải được cấu hình AI";
+  }
+}
+
+function applyProviderPreset(provider) {
+  const preset = aiProviders.value.find((item) => item.value === provider);
+  if (!preset) return;
+  aiForm.base_url = preset.base_url;
+  aiForm.model = preset.model;
+}
+
+async function saveAiSettings() {
+  aiSaving.value = true;
+  aiMessage.value = "";
+  aiError.value = "";
+  try {
+    const { data } = await axios.put(`${Url}/Settings/AI`, {
+      provider: aiForm.provider,
+      base_url: aiForm.base_url,
+      model: aiForm.model,
+      api_key: aiForm.api_key,
+      enabled: aiForm.enabled,
+    });
+    aiForm.api_key = "";
+    aiMessage.value = data.message || "Đã lưu cấu hình AI";
+    await loadAiSettings();
+  } catch (error) {
+    aiError.value = error.response?.data?.error || "Không lưu được cấu hình AI";
+  } finally {
+    aiSaving.value = false;
+  }
+}
+
+async function clearAiSettings() {
+  aiSaving.value = true;
+  aiMessage.value = "";
+  aiError.value = "";
+  try {
+    const { data } = await axios.delete(`${Url}/Settings/AI`);
+    aiForm.api_key = "";
+    aiForm.enabled = false;
+    aiMessage.value = data.message || "Đã xoá cấu hình AI";
+    await loadAiSettings();
+  } catch (error) {
+    aiError.value = error.response?.data?.error || "Không xoá được cấu hình AI";
+  } finally {
+    aiSaving.value = false;
+  }
+}
+
+async function testAiConnection() {
+  aiTesting.value = true;
+  aiMessage.value = "";
+  aiError.value = "";
+  try {
+    const { data } = await axios.post(`${Url}/Settings/AI/Test`);
+    aiMessage.value = data.message;
+  } catch (error) {
+    aiError.value =
+      error.response?.data?.message ||
+      error.response?.data?.error ||
+      "Không kiểm tra được kết nối AI";
+  } finally {
+    aiTesting.value = false;
+  }
+}
 
 function formatTokenExpiry(value) {
   if (!value) return "—";
@@ -432,6 +767,34 @@ async function loadDigikeyStatus() {
     };
     digikeyError.value =
       error.response?.data?.error || "Không tải được trạng thái DigiKey";
+  }
+}
+
+async function loadMouserStatus() {
+  try {
+    const { data } = await axios.get(`${Url}/Settings/Mouser`);
+    mouserStatus.value = data;
+  } catch (error) {
+    mouserStatus.value = { configured: false, api_key_hint: "" };
+    mouserError.value =
+      error.response?.data?.error || "Không tải được trạng thái Mouser";
+  }
+}
+
+async function testMouserConnection() {
+  mouserTesting.value = true;
+  mouserMessage.value = "";
+  mouserError.value = "";
+  try {
+    const { data } = await axios.post(`${Url}/Settings/Mouser/Test`);
+    mouserMessage.value = data.message || "Kết nối Mouser thành công.";
+  } catch (error) {
+    mouserError.value =
+      error.response?.data?.message ||
+      error.response?.data?.error ||
+      "Không kiểm tra được kết nối Mouser";
+  } finally {
+    mouserTesting.value = false;
   }
 }
 
@@ -482,7 +845,11 @@ function handleDigikeyQuery() {
 
 onMounted(async () => {
   handleDigikeyQuery();
-  await loadDigikeyStatus();
+  await Promise.all([
+    loadDigikeyStatus(),
+    loadMouserStatus(),
+    loadAiSettings(),
+  ]);
 });
 
 // ===== DIALOG STATES =====

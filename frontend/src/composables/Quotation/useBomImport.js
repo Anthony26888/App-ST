@@ -13,6 +13,8 @@ const EMPTY_MAPPING = {
   process: "",
   note: "",
   manufacturer: "",
+  manufacturer2: "",
+  manufacturer3: "",
 };
 
 function headerMatches(title, regex) {
@@ -69,16 +71,18 @@ export function useBomImport() {
     };
 
     assign("designator", /designator|reference|ref\b|vị trí|vi tri/i);
-    assign("mpn2", /mpn\W*2|part\s*(number|no)\W*2/i);
-    assign("mpn3", /mpn\W*3|part\s*(number|no)\W*3/i);
-    assign("mpn", /mpn|part\s*(number|no|#)|partnumber|comment/i);
+    assign("mpn2", /(mã|ma)\s*(tham\s*khảo|tham\s*khao)\s*2|mpn\W*2|part\s*(number|no|#)\W*2/i);
+    assign("mpn3", /(mã|ma)\s*(tham\s*khảo|tham\s*khao)\s*3|mpn\W*3|part\s*(number|no|#)\W*3/i);
+    assign("mpn", /(mã|ma)\s*(tham\s*khảo|tham\s*khao)\s*1|mpn\W*1|mpn|part\s*(number|no|#)|partnumber|comment/i);
     assign("description", /description|desc|mô tả|mo ta/i);
     assign("quantity", /qty|quantity|số lượng|so luong/i);
     assign("package", /package|footprint|case\b|vỏ|vo\b/i);
     assign("pad_count", /pad\s*(count|qty|số|so)|số\s*pad|so\s*pad/i);
     assign("process", /process|quy\s*trình|quy\s*trinh|mount\s*process/i);
     assign("note", /note|remark|ghi chú|ghi chu/i);
-    assign("manufacturer", /^manufacturer$|^mfr$|^brand$|hãng|hang\b/i);
+    assign("manufacturer2", /(nhà|nha)\s*(sản|san)\s*(xuất|xuat).*(tham\s*khảo|tham\s*khao)?\s*2|manufacturer\W*2|mfr\W*2|brand\W*2/i);
+    assign("manufacturer3", /(nhà|nha)\s*(sản|san)\s*(xuất|xuat).*(tham\s*khảo|tham\s*khao)?\s*3|manufacturer\W*3|mfr\W*3|brand\W*3/i);
+    assign("manufacturer", /(nhà|nha)\s*(sản|san)\s*(xuất|xuat).*(tham\s*khảo|tham\s*khao)?\s*1|^manufacturer$|^mfr$|^brand$|hãng|hang\b/i);
 
     if (next.mpn === "" && next.description === "") {
       // fallback: nếu chỉ có 5 cột chuẩn của Altium/KiCad
@@ -150,6 +154,8 @@ export function useBomImport() {
         process_code: cell(row, mapping.value.process),
         note: cell(row, mapping.value.note),
         manufacturer: cell(row, mapping.value.manufacturer),
+        manufacturer2: cell(row, mapping.value.manufacturer2),
+        manufacturer3: cell(row, mapping.value.manufacturer3),
       };
       if (!line.designator && !line.mpn && !line.description) continue;
       lines.push(line);

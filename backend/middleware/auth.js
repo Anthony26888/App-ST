@@ -69,10 +69,55 @@ function requireAdmin(req, res, next) {
     .catch(() => unauthorized(res));
 }
 
+// ===== Phân quyền module Sản xuất =====
+// Admin luôn có toàn quyền. Ngoài ra các cấp quản lý sản xuất/kỹ thuật được
+// duyệt kế hoạch; nhân viên chỉ đọc + ghi nhận thực tế.
+const PLANNING_APPROVER_LEVELS = new Set([
+  "Admin",
+  "Quản lý tổng",
+  "Quản lý sản xuất",
+  "Quản lý kĩ thuật",
+  "Quản lý QC",
+]);
+
+const PLANNING_WRITER_LEVELS = new Set([
+  ...PLANNING_APPROVER_LEVELS,
+  "Nhân viên",
+]);
+
+async function userLevel(username) {
+  if (!username) return null;
+  const user = await get(`SELECT Level FROM Users WHERE Username = ?`, [username]);
+  return user?.Level || null;
+}
+
+function requireLevel(allowedLevels) {
+  return (req, res, next) => {
+    const { username, token } = getCaller(req);
+    checkSession(username, token)
+      .then(async (ok) => {
+        if (!ok) return unauthorized(res);
+        const level = await userLevel(username);
+        if (!allowedLevels.has(level)) return forbidden(res);
+        req.authUser = username;
+        req.authLevel = level;
+        next();
+      })
+      .catch(() => unauthorized(res));
+  };
+}
+
+const requirePlanningWriter = requireLevel(PLANNING_WRITER_LEVELS);
+const requirePlanningApprover = requireLevel(PLANNING_APPROVER_LEVELS);
+
 module.exports = {
   getCaller,
   checkSession,
   checkAdmin,
   requireAuthStrict,
   requireAdmin,
+  requirePlanningWriter,
+  requirePlanningApprover,
+  PLANNING_APPROVER_LEVELS,
+  PLANNING_WRITER_LEVELS,
 };

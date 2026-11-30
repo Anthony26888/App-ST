@@ -40,6 +40,15 @@ function warningsText(value) {
   return String(value || "");
 }
 
+function priceSourceLabel(value) {
+  const source = String(value || "").trim();
+  if (source === "mouser") return "Mouser";
+  if (source === "mylists") return "DigiKey";
+  if (source === "manual") return "Thủ công";
+  if (source === "product_info") return "Tham khảo";
+  return source || "—";
+}
+
 const IMAGE_HOSTS = [
   "https://mm.digikey.com/",
   "https://media.digikey.com/",
@@ -157,45 +166,46 @@ async function buildComponentPriceWorkbook(quote, importRow, prices) {
     { key: "digikey", width: 22 },
     { key: "manufacturer", width: 22 },
     { key: "description", width: 44 },
-    { key: "qty_req", width: 11 },
-    { key: "qty_buy", width: 11 },
+    { key: "qty_req", width: 15 },
+    { key: "qty_buy", width: 15 },
     { key: "moq", width: 9 },
     { key: "pack", width: 14 },
     { key: "unit_usd", width: 13 },
-    { key: "total_usd", width: 15 },
+    { key: "total_usd", width: 20 },
     { key: "stock", width: 16 },
     { key: "available", width: 13 },
     { key: "lead", width: 12 },
     { key: "part_status", width: 16 },
     { key: "match", width: 18 },
     { key: "warnings", width: 40 },
+    { key: "source", width: 14 },
   ];
 
-  ws.mergeCells("A1:T1");
+  ws.mergeCells("A1:U1");
   const title = ws.getCell("A1");
-  title.value = `GIÁ LINH KIỆN DIGIKEY - ${quote.quote_no || ""}`;
+  title.value = `GIÁ LINH KIỆN - ${quote.quote_no || ""}`;
   title.font = { bold: true, size: 16, color: { argb: "FF0F766E" } };
   title.alignment = { horizontal: "center", vertical: "middle" };
   ws.getRow(1).height = 30;
 
-  ws.mergeCells("A2:T2");
+  ws.mergeCells("A2:U2");
   ws.getCell("A2").value = `Khách hàng: ${quote.customer_name || ""}  |  Dự án: ${
     quote.project_name || ""
-  }  |  Số board: ${quote.board_qty || 1}  |  Ngày: ${formatDate(
+  }  |  Số board: ${quote.board_qty || 1}  |  Giá theo 1 board  |  Ngày: ${formatDate(
     importRow?.imported_at,
   )}`;
   ws.getCell("A2").alignment = { horizontal: "center" };
   ws.getCell("A2").font = { italic: true, color: { argb: "FF666666" } };
 
-  ws.mergeCells("A3:T3");
-  const source = importRow?.source === "auto" ? "Tự động MyLists API" : "Nhập file MyLists";
+  ws.mergeCells("A3:U3");
+  const source = importRow?.source === "auto" ? "Tự động MyLists API + Mouser" : "Nhập file MyLists";
   ws.getCell("A3").value = `Nguồn: ${source}  |  MyList: ${
     importRow?.digikey_list_name || "—"
-  }  |  Tỷ giá: ${Number(importRow?.exchange_rate) || 0} VND/USD`;
+  }  |  Tỷ giá: ${Number(importRow?.exchange_rate) || 0} VND/USD  |  SL/tiền theo 1 board`;
   ws.getCell("A3").alignment = { horizontal: "center" };
   ws.getCell("A3").font = { color: { argb: "FF666666" } };
 
-  ws.mergeCells("A4:T4");
+  ws.mergeCells("A4:U4");
   const totalUsd = money(importRow?.total_usd);
   const referenceTotal = money(importRow?.reference_total_usd);
   const exchangeRate = Number(importRow?.exchange_rate) || 0;
@@ -220,9 +230,9 @@ async function buildComponentPriceWorkbook(quote, importRow, prices) {
   const nonStockText = nonStockTotal
     ? `  |  Non-Stock (không tính): $${nonStockTotal.toFixed(2)}`
     : "";
-  ws.getCell("A4").value = `Tổng MyLists USD: $${totalUsd.toFixed(
+  ws.getCell("A4").value = `Tổng linh kiện USD/board: $${totalUsd.toFixed(
     2,
-  )}  |  Tổng VND: ${Math.round(totalUsd * exchangeRate).toLocaleString(
+  )}  |  Tổng VND/board: ${Math.round(totalUsd * exchangeRate).toLocaleString(
     "en-US",
   )} đ  |  Số dòng: ${(prices || []).length}  |  Có giá: ${pricedCount}  |  Không giá: ${noPriceCount}${referenceText}${nonStockText}`;
   ws.getCell("A4").alignment = { horizontal: "center" };
@@ -237,18 +247,19 @@ async function buildComponentPriceWorkbook(quote, importRow, prices) {
     "DigiKey PN",
     "Manufacturer",
     "Description",
-    "SL yêu cầu",
-    "SL mua",
+    "SL yêu cầu/board",
+    "SL mua/board",
     "MOQ",
     "Pack",
     "Đơn giá USD",
-    "Thành tiền USD",
+    "Thành tiền/board USD",
     "Stock",
     "Tồn kho",
     "Lead",
     "Part status",
     "Match",
     "Cảnh báo",
+    "Nguồn giá",
   ]);
   header.number = 5;
   styleHeader(header);
@@ -275,9 +286,10 @@ async function buildComponentPriceWorkbook(quote, importRow, prices) {
       row.part_status || "",
       row.match_status || "",
       warningsText(row.warnings),
+      priceSourceLabel(row.price_source),
     ]);
     line.eachCell((cell, col) => {
-      const center = [1, 2, 5, 9, 10, 11, 16, 17].includes(col);
+      const center = [1, 2, 5, 9, 10, 11, 16, 17, 21].includes(col);
       const right = [13, 14].includes(col);
       styleCell(cell, center ? "center" : right ? "right" : "left");
     });
@@ -288,7 +300,7 @@ async function buildComponentPriceWorkbook(quote, importRow, prices) {
   await attachImages(wb, ws, prices || []);
 
   if (!(prices || []).length) {
-    ws.mergeCells(`A7:T7`);
+    ws.mergeCells(`A7:U7`);
     const row = ws.getRow(7);
     row.getCell(1).value = "Chưa có dữ liệu giá linh kiện.";
     row.getCell(1).alignment = { horizontal: "center" };

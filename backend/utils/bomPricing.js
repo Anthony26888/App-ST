@@ -323,7 +323,7 @@ function expandDesignators(input) {
     },
   );
 
-  str = str.replace(/[^A-Za-z0-9,\s]/g, ",");
+  str = str.replace(/[^A-Za-z0-9,_\s]/g, ",");
 
   return [
     ...new Set(
@@ -754,7 +754,8 @@ async function resolveBomLines({ priceBookId, boardQty = 1, lines = [] }) {
         mountType,
         group,
         description,
-        explicit: line.process_code || line.process,
+        explicit:
+          line.process_code || line.process || resolvedMaster?.process_code,
       });
 
       if (padCount == null) warnings.push("MISSING_PAD");
@@ -848,6 +849,11 @@ async function resolveBomLines({ priceBookId, boardQty = 1, lines = [] }) {
       line_no: index + 1,
       raw_mpn: rawMpn,
       mpn: resolvedMpn,
+      mpn2: String(line.mpn2 || "").trim(),
+      mpn3: String(line.mpn3 || "").trim(),
+      manufacturer: String(line.manufacturer || "").trim(),
+      manufacturer2: String(line.manufacturer2 || "").trim(),
+      manufacturer3: String(line.manufacturer3 || "").trim(),
       description,
       designator:
         activeDesignators.join(", ") || String(line.designator || ""),

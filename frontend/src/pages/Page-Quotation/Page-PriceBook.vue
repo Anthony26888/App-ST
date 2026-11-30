@@ -7,17 +7,6 @@
         { title: 'Bảng giá mẫu' },
       ]"
     >
-      <template #actions>
-        <v-btn
-          variant="tonal"
-          color="secondary"
-          prepend-icon="mdi-flask-outline"
-          class="text-caption"
-          @click="openTestDialog"
-        >
-          Test mapping
-        </v-btn>
-      </template>
     </PageHeader>
 
     <v-card-text class="d-flex flex-column flex-grow-1" style="min-height: 0">
@@ -101,17 +90,6 @@
               >
                 v{{ bookData.book.version }}
               </v-chip>
-              <v-spacer />
-              <v-btn
-                variant="tonal"
-                color="primary"
-                prepend-icon="mdi-plus"
-                class="text-caption"
-                :disabled="!bookData.book"
-                @click="openGroupDialog()"
-              >
-                Thêm nhóm giá
-              </v-btn>
             </v-card-title>
 
             <v-tabs v-model="tab" color="primary">
@@ -223,15 +201,29 @@
                 </v-window-item>
 
                 <v-window-item v-if="isPadMode" :value="2">
-                  <v-alert
-                    type="info"
-                    variant="tonal"
-                    density="compact"
-                    class="mb-3 text-caption"
-                  >
-                    Giá mẫu, sale cập nhật theo giá thực tế. PICK/gắp tay không
-                    tự tính giá.
-                  </v-alert>
+                  <div class="d-flex justify-space-between align-center w-100">
+                    <v-alert
+                      type="info"
+                      variant="tonal"
+                      density="compact"
+                      class="mb-3 text-caption w-40"
+                    >
+                      Giá mẫu, sale cập nhật theo giá thực tế. PICK/gắp tay
+                      không tự tính giá.
+                    </v-alert>
+                    <v-spacer />
+                    <v-btn
+                      variant="tonal"
+                      color="primary"
+                      prepend-icon="mdi-plus"
+                      class="text-caption"
+                      :disabled="!bookData.book"
+                      @click="openGroupDialog()"
+                    >
+                      Thêm nhóm giá
+                    </v-btn>
+                  </div>
+
                   <v-table density="compact" class="border rounded">
                     <thead>
                       <tr class="bg-grey-lighten-4">
@@ -293,8 +285,8 @@
                     <v-btn
                       variant="tonal"
                       color="primary"
-                      size="small"
                       prepend-icon="mdi-plus"
+                      class="text-caption"
                       :disabled="!bookData.book"
                       @click="openOverrideDialog"
                     >
@@ -363,6 +355,115 @@
                       </tr>
                     </tbody>
                   </v-table>
+
+                  <div class="d-flex align-center flex-wrap ga-2 mt-6 mb-2">
+                    <div class="text-subtitle-2">
+                      MPN đã học từ AI / nhập tay
+                    </div>
+                    <v-spacer />
+                    <v-text-field
+                      v-model="learnedSearch"
+                      label="Tìm MPN / package"
+                      prepend-inner-icon="mdi-magnify"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      style="max-width: 260px"
+                    />
+                    <v-btn
+                      icon="mdi-refresh"
+                      size="small"
+                      variant="text"
+                      :loading="learnedLoading"
+                      @click="loadLearnedParts"
+                    />
+                  </div>
+                  <v-table density="compact" class="border rounded">
+                    <thead>
+                      <tr class="bg-grey-lighten-4">
+                        <th class="text-caption">MPN</th>
+                        <th class="text-caption">Package</th>
+                        <th class="text-caption text-right">Số pad</th>
+                        <th class="text-caption">Quy trình</th>
+                        <th class="text-caption">Mount</th>
+                        <th class="text-caption">Nguồn</th>
+                        <th class="text-caption">Cập nhật</th>
+                        <th class="text-caption">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        v-for="part in paginatedLearnedParts"
+                        :key="part.id"
+                      >
+                        <td class="text-caption font-weight-medium">
+                          {{ part.mpn }}
+                        </td>
+                        <td class="text-caption">{{ part.package || '—' }}</td>
+                        <td class="text-caption text-right">
+                          {{ part.pad_count ?? '—' }}
+                        </td>
+                        <td class="text-caption">
+                          {{ part.process_code || '—' }}
+                        </td>
+                        <td class="text-caption">
+                          {{ part.mount_type || '—' }}
+                        </td>
+                        <td class="text-caption">
+                          <v-chip
+                            size="x-small"
+                            variant="tonal"
+                            :color="part.source === 'manual' ? 'success' : 'info'"
+                          >
+                            {{ part.source === 'manual' ? 'Nhập tay' : 'AI' }}
+                          </v-chip>
+                        </td>
+                        <td class="text-caption">
+                          {{ formatDateTime(part.updated_at) }}
+                        </td>
+                        <td>
+                          <v-btn
+                            icon="mdi-pencil-outline"
+                            size="x-small"
+                            variant="text"
+                            color="primary"
+                            @click="openLearnedDialog(part)"
+                          />
+                        </td>
+                      </tr>
+                      <tr v-if="!filteredLearnedParts.length">
+                        <td
+                          colspan="8"
+                          class="text-center text-grey py-6 text-caption"
+                        >
+                          Chưa có MPN đã học.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </v-table>
+                  <div
+                    v-if="filteredLearnedParts.length"
+                    class="d-flex align-center flex-wrap ga-2 mt-2"
+                  >
+                    <div class="text-caption text-medium-emphasis">
+                      {{ filteredLearnedParts.length }} MPN
+                    </div>
+                    <v-spacer />
+                    <v-select
+                      v-model="learnedPageSize"
+                      :items="[10, 25, 50]"
+                      label="Dòng/trang"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      style="max-width: 120px"
+                    />
+                    <v-pagination
+                      v-model="learnedPage"
+                      :length="learnedPageCount"
+                      :total-visible="5"
+                    />
+                  </div>
                 </v-window-item>
               </v-window>
             </v-card-text>
@@ -598,12 +699,44 @@
     </template>
   </BaseDialog>
 
+  <BaseDialog
+    v-model="dialogLearned"
+    width="480"
+    title="Sửa MPN đã học"
+    icon="mdi-pencil-outline"
+  >
+    <div class="text-caption text-medium-emphasis mb-3">
+      {{ editingLearned?.mpn || '—' }}
+    </div>
+    <v-text-field
+      v-model.number="learnedForm.pad_count"
+      label="Số pad"
+      type="number"
+      min="0"
+      variant="outlined"
+      density="compact"
+      class="mb-2"
+    />
+    <v-select
+      v-model="learnedForm.process_code"
+      :items="['SMT', 'HAND', 'PICK']"
+      label="Quy trình"
+      variant="outlined"
+      density="compact"
+      clearable
+    />
+    <template #actions>
+      <ButtonCancel @cancel="dialogLearned = false" />
+      <ButtonSave :disabled="savingLearned" @save="saveLearnedPart" />
+    </template>
+  </BaseDialog>
+
   <SnackbarSuccess v-model="snackbarSuccess" :message="message" />
   <SnackbarFailed v-model="snackbarFailed" :message="errorMessage" />
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, nextTick } from 'vue';
+import { computed, onMounted, reactive, ref, nextTick, watch } from 'vue';
 import axios from 'axios';
 import PageHeader from '@/components/Page-Header.vue';
 import BaseDialog from '@/components/BaseDialog.vue';
@@ -621,6 +754,15 @@ const Url = import.meta.env.VITE_API_URL;
 const books = ref([]);
 const selectedBookId = ref(null);
 const bookData = ref({ book: null, groups: [], overrides: [], pad_rates: [] });
+const learnedParts = ref([]);
+const learnedLoading = ref(false);
+const learnedSearch = ref('');
+const dialogLearned = ref(false);
+const editingLearned = ref(null);
+const savingLearned = ref(false);
+const learnedForm = reactive({ pad_count: 0, process_code: '' });
+const learnedPage = ref(1);
+const learnedPageSize = ref(10);
 const tab = ref(0);
 const padRates = ref([]);
 const savingPadRates = ref(false);
@@ -631,6 +773,33 @@ const isPadMode = computed(
 const existingGroupCodes = computed(() =>
   (bookData.value.groups || []).map((group) => group.group_code)
 );
+
+const filteredLearnedParts = computed(() => {
+  const query = learnedSearch.value.trim().toLowerCase();
+  if (!query) return learnedParts.value;
+  return learnedParts.value.filter((part) =>
+    [part.mpn, part.package].some((value) =>
+      String(value || '').toLowerCase().includes(query)
+    )
+  );
+});
+
+const learnedPageCount = computed(() =>
+  Math.max(1, Math.ceil(filteredLearnedParts.value.length / learnedPageSize.value))
+);
+
+const paginatedLearnedParts = computed(() => {
+  const start = (learnedPage.value - 1) * learnedPageSize.value;
+  return filteredLearnedParts.value.slice(start, start + learnedPageSize.value);
+});
+
+watch([learnedSearch, learnedPageSize], () => {
+  learnedPage.value = 1;
+});
+
+watch(learnedPageCount, (count) => {
+  if (learnedPage.value > count) learnedPage.value = count;
+});
 
 const dialogBook = ref(false);
 const dialogGroup = ref(false);
@@ -684,6 +853,13 @@ const testResults = ref([]);
 
 function formatMoney(value) {
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(value) || 0))} đ`;
+}
+
+function formatDateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('vi-VN');
 }
 
 function pinSummary(group) {
@@ -773,6 +949,20 @@ async function loadBook(id) {
     console.error(error);
     errorMessage.value = 'Không tải được chi tiết bảng giá';
     snackbarFailed.value = true;
+  }
+}
+
+async function loadLearnedParts() {
+  learnedLoading.value = true;
+  try {
+    const { data } = await axios.get(`${Url}/Quotation/Parts/Learned`);
+    learnedParts.value = Array.isArray(data) ? data : [];
+  } catch (error) {
+    console.error(error);
+    errorMessage.value = 'Không tải được MPN đã học';
+    snackbarFailed.value = true;
+  } finally {
+    learnedLoading.value = false;
   }
 }
 
@@ -944,6 +1134,38 @@ async function saveOverride(payload) {
   }
 }
 
+function openLearnedDialog(part) {
+  editingLearned.value = part;
+  learnedForm.pad_count = Number(part?.pad_count) || 0;
+  learnedForm.process_code = part?.process_code || '';
+  dialogLearned.value = true;
+}
+
+async function saveLearnedPart() {
+  if (!editingLearned.value) return;
+  savingLearned.value = true;
+  try {
+    await axios.put(
+      `${Url}/Quotation/Parts/Learned/${editingLearned.value.id}`,
+      {
+        pad_count: learnedForm.pad_count,
+        process_code: learnedForm.process_code,
+        created_by: localStorage.getItem('Username') || '',
+      }
+    );
+    dialogLearned.value = false;
+    message.value = 'Đã cập nhật MPN đã học';
+    snackbarSuccess.value = true;
+    await loadLearnedParts();
+  } catch (error) {
+    errorMessage.value =
+      error.response?.data?.error || 'Cập nhật MPN đã học thất bại';
+    snackbarFailed.value = true;
+  } finally {
+    savingLearned.value = false;
+  }
+}
+
 function openDetail(mpn) {
   const value = String(mpn || '').trim();
   if (!value) return;
@@ -982,14 +1204,6 @@ async function confirmDelete() {
   }
 }
 
-function openTestDialog() {
-  testResults.value = [];
-  if (!testRows.value.length) {
-    testRows.value = [{ mpn: '', description: '', package: '', quantity: 1 }];
-  }
-  dialogTest.value = true;
-}
-
 function addTestRow() {
   testRows.value.push({ mpn: '', description: '', package: '', quantity: 1 });
 }
@@ -1025,7 +1239,9 @@ async function runTest() {
   }
 }
 
-onMounted(loadBooks);
+onMounted(async () => {
+  await Promise.all([loadBooks(), loadLearnedParts()]);
+});
 </script>
 
 <style scoped>

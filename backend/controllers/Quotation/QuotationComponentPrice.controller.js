@@ -3,6 +3,7 @@ const { getCaller } = require("../../middleware/auth.js");
 const oauth = require("../../services/digikeyOAuth.service.js");
 const myLists = require("../../services/digikeyMyLists.service.js");
 const productInfo = require("../../services/digikeyProductInfo.service.js");
+const mouser = require("../../services/mouser.service.js");
 const quota = require("../../services/digikeyQuota.service.js");
 const {
   buildBomLines,
@@ -17,6 +18,13 @@ const {
   hasProductInfoWarning,
 } = require("../../utils/digikeyComponentPricing.js");
 const { buildComponentPriceWorkbook } = require("../../utils/componentPriceExcel.js");
+const {
+  computeItemTotal,
+  computeTotals,
+} = require("../../utils/quotationTotals.js");
+const {
+  getComponentPriceTotal,
+} = require("../../services/Quotation/componentPriceTotals.service.js");
 
 const all = (sql, params = []) =>
   new Promise((resolve, reject) =>
@@ -90,6 +98,165 @@ async function getQuoteItems(quoteId) {
   );
 }
 
+async function getFullQuote(quoteId) {
+  return get(`SELECT * FROM Quotations WHERE id = ?`, [quoteId]);
+}
+
+async function getCostLines(quoteId) {
+  return all(
+    `SELECT * FROM QuotationCostLines
+     WHERE quotation_id = ?
+     ORDER BY id ASC`,
+    [quoteId],
+  );
+}
+
+async function ensureImportRow(quoteId, exchangeRate) {
+  const timestamp = nowIso();
+  const existing = await getImportRow(quoteId);
+  if (existing) {
+    if (exchangeRate != null && Number.isFinite(Number(exchangeRate))) {
+      await run(
+        `UPDATE QuotationComponentImports
+         SET exchange_rate = ?, imported_at = ?
+         WHERE quotation_id = ?`,
+        [Math.max(0, toNumber(exchangeRate)), timestamp, quoteId],
+      );
+    } else {
+      await run(
+        `UPDATE QuotationComponentImports
+         SET imported_at = ?
+         WHERE quotation_id = ?`,
+        [timestamp, quoteId],
+      );
+    }
+    return;
+  }
+  await run(
+    `INSERT INTO QuotationComponentImports
+      (quotation_id, source, source_file, status, exchange_rate,
+       started_at, finished_at, imported_at)
+     VALUES (?, 'manual', 'Nhập tay', 'success', ?, ?, ?, ?)`,
+    [
+      quoteId,
+      Math.max(0, toNumber(exchangeRate)),
+      timestamp,
+      timestamp,
+      timestamp,
+    ],
+  );
+}
+
+function findBomMatch(items, mpn, existing, sameMpn) {
+  const key = normalizeMpn(mpn);
+  const bom = buildBomLines(items, 1);
+  const line = key
+    ? bom.lines.find(
+        (item) =>
+          item.normalized_mpn === key ||
+          normalizeMpn(item.raw_mpn) === key,
+      )
+    : null;
+  const existingLineNos = sameMpn
+    ? (Array.isArray(existing?.matched_line_nos)
+        ? existing.matched_line_nos
+        : []
+      )
+        .map(Number)
+        .filter((value) => Number.isFinite(value) && value > 0)
+    : [];
+  const lineNos = line?.matched_line_nos?.length
+    ? line.matched_line_nos
+    : existingLineNos;
+  return { line, lineNos };
+}
+
+async function syncManualPriceToBom({ quote, priceRow, exchangeRate }) {
+  const rate = Math.max(0, toNumber(exchangeRate));
+  if (!rate) return { items: [], skipped: [] };
+
+  const items = await getQuoteItems(quote.id);
+  const lineNos = new Set(
+    (priceRow.matched_line_nos || [])
+      .map(Number)
+      .filter((value) => Number.isFinite(value) && value > 0),
+  );
+  const key = normalizeMpn(
+    priceRow.mpn || priceRow.requested_mpn || priceRow.original_mpn,
+  );
+  const matches = items.filter((item) => {
+    if (lineNos.size) return lineNos.has(Number(item.line_no));
+    return key && normalizeMpn(item.mpn || item.raw_mpn) === key;
+  });
+
+  const perBoard = toNumber(quote.nre_exchange_rate) > 0;
+  const updated = [];
+  const skipped = [];
+  for (const item of matches) {
+    const unit = String(item.unit || "con").toLowerCase();
+    if (unit && unit !== "con") {
+      skipped.push({ line_no: item.line_no, reason: `Đơn vị ${item.unit}` });
+      continue;
+    }
+    const unitPrice = Math.round(toNumber(priceRow.unit_price_usd) * rate);
+    const lineTotal = computeItemTotal(
+      { ...item, unit_price: unitPrice },
+      quote.board_qty,
+      perBoard,
+    );
+    await run(
+      `UPDATE QuotationItems
+       SET unit_price = ?, line_total = ?
+       WHERE id = ? AND quotation_id = ?`,
+      [unitPrice, lineTotal, item.id, quote.id],
+    );
+    updated.push({ ...item, unit_price: unitPrice, line_total: lineTotal });
+  }
+  return { items: updated, skipped };
+}
+
+async function recalculateQuoteTotals(quoteId) {
+  const quote = await getFullQuote(quoteId);
+  const items = await getQuoteItems(quoteId);
+  const costLines = await getCostLines(quoteId);
+  const componentTotal = await getComponentPriceTotal(quoteId);
+  const totals = computeTotals(
+    items,
+    costLines,
+    quote.board_qty,
+    quote.discount_value,
+    quote.vat_percent,
+    quote.nre_cost_usd,
+    quote.nre_exchange_rate,
+    quote.extra_cost_percent,
+    componentTotal.total_vnd,
+  );
+  const timestamp = nowIso();
+  await run(
+    `UPDATE Quotations
+     SET subtotal = ?, discount_value = ?, vat_percent = ?, total = ?,
+         updated_at = ?
+     WHERE id = ?`,
+    [
+      totals.subtotal,
+      totals.discount,
+      totals.vat,
+      totals.total,
+      timestamp,
+      quoteId,
+    ],
+  );
+  return {
+    ...quote,
+    subtotal: totals.subtotal,
+    discount_value: totals.discount,
+    vat_percent: totals.vat,
+    total: totals.total,
+    updated_at: timestamp,
+    totals,
+  };
+}
+
 async function getImportRow(quoteId) {
   return get(
     `SELECT * FROM QuotationComponentImports WHERE quotation_id = ?`,
@@ -133,6 +300,7 @@ function parsePriceRow(row) {
   parsed.thumbnail_url = String(
     parsed.thumbnail_url || parsed.image_url || "",
   ).trim();
+  parsed.mouser_pn = String(parsed.mouser_pn || "").trim();
   return parsed;
 }
 
@@ -149,16 +317,63 @@ async function getPriceRows(quoteId) {
   return rows.map(parsePriceRow);
 }
 
-async function replacePriceRows(quoteId, rows) {
+function mergeManualRows(rows, manualRows) {
+  if (!manualRows.length) return rows;
+  const result = [...(rows || [])];
+  for (const manual of manualRows) {
+    const key = normalizeMpn(
+      manual.mpn || manual.requested_mpn || manual.original_mpn,
+    );
+    const index = key
+      ? result.findIndex((row) => {
+          const rowKey = normalizeMpn(
+            row.mpn || row.requested_mpn || row.original_mpn,
+          );
+          return rowKey === key;
+        })
+      : -1;
+    if (index >= 0) {
+      const base = result[index];
+      result[index] = {
+        ...base,
+        ...manual,
+        line_no: manual.line_no != null ? manual.line_no : base.line_no,
+        source_index:
+          manual.source_index != null ? manual.source_index : base.source_index,
+        matched_line_nos:
+          manual.matched_line_nos?.length
+            ? manual.matched_line_nos
+            : base.matched_line_nos || [],
+        price_source: "manual",
+      };
+    } else {
+      result.push(manual);
+    }
+  }
+  return result;
+}
+
+async function replacePriceRows(quoteId, rows, preserveManual = true) {
+  const manualRows = preserveManual
+    ? (
+        await all(
+          `SELECT * FROM QuotationComponentPrices
+           WHERE quotation_id = ? AND price_source = 'manual'
+           ORDER BY id ASC`,
+          [quoteId],
+        )
+      ).map(parsePriceRow)
+    : [];
+  const finalRows = mergeManualRows(rows, manualRows);
   await run(`DELETE FROM QuotationComponentPrices WHERE quotation_id = ?`, [
     quoteId,
   ]);
   const timestamp = nowIso();
-  for (const row of rows || []) {
+  for (const row of finalRows) {
     await run(
       `INSERT INTO QuotationComponentPrices
        (quotation_id, line_no, source_index, mpn, requested_mpn, original_mpn,
-        manufacturer, description, digikey_pn, digikey_unique_id,
+        manufacturer, description, digikey_pn, digikey_unique_id, mouser_pn,
         quantity_requested, quantity_purchased, moq, pack_type, selected_pack_type,
         unit_price_usd, extended_price_usd, availability, quantity_available,
         stock_status, lead_time, lead_weeks, part_status, rohs_status,
@@ -167,7 +382,7 @@ async function replacePriceRows(quoteId, rows) {
         warnings, price_source, image_url, thumbnail_url,
         reference_unit_price_usd, reference_extended_price_usd, reference_moq,
         imported_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         quoteId,
         row.line_no != null ? Number(row.line_no) : null,
@@ -179,6 +394,7 @@ async function replacePriceRows(quoteId, rows) {
         row.description || "",
         row.digikey_pn || "",
         row.digikey_unique_id || "",
+        row.mouser_pn || "",
         toNumber(row.quantity_requested),
         toNumber(row.quantity_purchased),
         toNumber(row.moq),
@@ -232,6 +448,7 @@ async function setImportRunning(quoteId, bomHash) {
        bom_hash = excluded.bom_hash,
        my_lists_calls = 0,
        product_info_calls = 0,
+       mouser_calls = 0,
        retry_count = 0`,
     [quoteId, timestamp, bomHash],
   );
@@ -257,9 +474,9 @@ async function saveAutoResult(quoteId, fetched, rows, summary) {
         (quotation_id, source, source_file, digikey_list_id, digikey_list_name,
          digikey_list_created_at, status, error_message, total_usd, line_count,
          priced_count, matched_count, missing_count, bom_hash, my_lists_calls,
-         product_info_calls, retry_count, quota_remaining, started_at, finished_at,
+         product_info_calls, mouser_calls, retry_count, quota_remaining, started_at, finished_at,
          imported_at)
-       VALUES (?, 'auto', '', ?, ?, ?, 'success', NULL, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+       VALUES (?, 'auto', '', ?, ?, ?, 'success', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
        ON CONFLICT(quotation_id) DO UPDATE SET
          source = 'auto',
          source_file = '',
@@ -276,6 +493,7 @@ async function saveAutoResult(quoteId, fetched, rows, summary) {
          bom_hash = excluded.bom_hash,
          my_lists_calls = excluded.my_lists_calls,
          product_info_calls = excluded.product_info_calls,
+         mouser_calls = excluded.mouser_calls,
          retry_count = excluded.retry_count,
          quota_remaining = excluded.quota_remaining,
          finished_at = excluded.finished_at,
@@ -293,6 +511,7 @@ async function saveAutoResult(quoteId, fetched, rows, summary) {
         summary.bom_hash || "",
         fetched.calls,
         fetched.productInfoCalls || 0,
+        fetched.mouserCalls || 0,
         JSON.stringify(quota.getState("mylists")),
         timestamp,
         timestamp,
@@ -440,10 +659,138 @@ async function applyProductInfoFallback(rows) {
   return calls;
 }
 
-async function runAutoFetch({ username, quote, items, bom, bomHash, oldListId, io }) {
-  let fetched = null;
+async function applyMouserFallback(rows) {
+  if (String(process.env.MOUSER_FALLBACK || "1") === "0") {
+    return { calls: 0, applied: 0, errors: [] };
+  }
+  if (!mouser.isConfigured()) {
+    return { calls: 0, applied: 0, errors: [] };
+  }
+  const maxRows = Math.max(0, Number(process.env.MOUSER_MAX_PER_FETCH || 100));
+  if (!maxRows) return { calls: 0, applied: 0, errors: [] };
+
+  const requests = [];
+  const seen = new Set();
+  for (const row of rows) {
+    if (requests.length >= maxRows) break;
+    if (toNumber(row.extended_price_usd) > 0) continue;
+    if (String(row.match_status || "") === "NO_MPN") continue;
+    const mpn = row.requested_mpn || row.mpn || row.original_mpn;
+    const key = normalizeMpn(mpn);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    requests.push({
+      mpn,
+      manufacturer: row.manufacturer || "",
+      quantity:
+        toNumber(row.quantity_purchased) ||
+        toNumber(row.quantity_requested) ||
+        1,
+      row,
+    });
+  }
+  if (!requests.length) return { calls: 0, applied: 0, errors: [] };
+
+  let searchResult;
   try {
-    fetched = await myLists.fetchListPricing(username, quote, bom);
+    searchResult = await mouser.searchParts(requests);
+  } catch (error) {
+    console.error("[Mouser] Lỗi tìm giá:", error);
+    return { calls: 0, applied: 0, errors: [errorMessage(error)] };
+  }
+  const { results, calls, errors } = searchResult;
+  let applied = 0;
+  for (const request of requests) {
+    const row = request.row;
+    if (!Array.isArray(row.warnings)) row.warnings = [];
+    const info = results.get(normalizeMpn(request.mpn));
+    if (!info) {
+      if (errors.length) {
+        const message = `Mouser: ${errors[0]}`;
+        if (!row.warnings.includes(message)) row.warnings.push(message);
+      }
+      continue;
+    }
+    row.mpn = row.mpn || info.mpn || "";
+    row.requested_mpn = row.requested_mpn || info.requested_mpn || "";
+    row.original_mpn = row.original_mpn || info.original_mpn || "";
+    row.manufacturer = row.manufacturer || info.manufacturer || "";
+    row.description = row.description || info.description || "";
+    row.mouser_pn = info.mouser_pn || row.mouser_pn || "";
+    row.quantity_requested = info.quantity_requested;
+    row.quantity_purchased = info.quantity_purchased;
+    row.moq = info.moq;
+    row.unit_price_usd = info.unit_price_usd;
+    row.extended_price_usd = info.extended_price_usd;
+    row.availability = info.availability ?? row.availability;
+    row.quantity_available = info.quantity_available ?? row.quantity_available;
+    row.stock_status = row.stock_status || info.stock_status || "";
+    row.lead_time = row.lead_time || info.lead_time || "";
+    row.lead_weeks = row.lead_weeks || info.lead_weeks || "";
+    row.part_status = row.part_status || info.part_status || "";
+    row.rohs_status = row.rohs_status || info.rohs_status || "";
+    row.country_of_origin =
+      row.country_of_origin || info.country_of_origin || "";
+    row.us_tariff = row.us_tariff || info.us_tariff || "";
+    row.image_url = row.image_url || info.image_url || "";
+    row.thumbnail_url =
+      row.thumbnail_url || info.thumbnail_url || row.image_url || "";
+    row.price_source = "mouser";
+    row.match_status =
+      row.match_status === "UNMATCHED" ? "UNMATCHED" : info.match_status;
+    for (const warning of info.warnings || []) {
+      if (!row.warnings.includes(warning)) row.warnings.push(warning);
+    }
+    if (!row.warnings.includes("Giá từ Mouser")) {
+      row.warnings.push("Giá từ Mouser");
+    }
+    applied += 1;
+  }
+  return { calls, applied, errors };
+}
+
+async function runAutoFetch({
+  username,
+  quote,
+  items,
+  bom,
+  bomHash,
+  oldListId,
+  io,
+  digikeyConnected = true,
+}) {
+  let fetched = {
+    listId: "",
+    listName: "",
+    apiParts: [],
+    calls: 0,
+    productInfoCalls: 0,
+    mouserCalls: 0,
+  };
+  try {
+    if (digikeyConnected) {
+      try {
+        fetched = await myLists.fetchListPricing(username, quote, bom);
+      } catch (digikeyError) {
+        if (!mouser.isConfigured()) throw digikeyError;
+        console.warn(
+          "[DigiKey MyLists] Fetch lỗi, chuyển sang Mouser:",
+          digikeyError.message,
+        );
+        fetched = {
+          listId: "",
+          listName: "",
+          apiParts: [],
+          calls: 0,
+          productInfoCalls: 0,
+          mouserCalls: 0,
+          digikeyError: errorMessage(digikeyError),
+        };
+      }
+    } else {
+      fetched.digikeyError = "Chưa kết nối DigiKey";
+    }
+
     const stillExists = await get(`SELECT id FROM Quotations WHERE id = ?`, [
       quote.id,
     ]);
@@ -458,13 +805,27 @@ async function runAutoFetch({ username, quote, items, bom, bomHash, oldListId, i
       return;
     }
 
-    const rows = buildAutoRows(fetched.apiParts, bom);
-    fetched.productInfoCalls = await applyProductInfoFallback(rows);
+    const rows = buildAutoRows(fetched.apiParts || [], bom);
+    if (!fetched.digikeyError) {
+      fetched.productInfoCalls = await applyProductInfoFallback(rows);
+    }
+    const mouserResult = await applyMouserFallback(rows);
+    fetched.mouserCalls = mouserResult.calls;
+
+    if (fetched.digikeyError) {
+      for (const row of rows) {
+        if (toNumber(row.extended_price_usd) > 0) continue;
+        if (!Array.isArray(row.warnings)) row.warnings = [];
+        row.warnings.push(`DigiKey: ${fetched.digikeyError}`);
+      }
+    }
+
     const summary = summarizeRows(rows);
     summary.bom_hash = bomHash;
     await saveAutoResult(quote.id, fetched, rows, summary);
+    await recalculateQuoteTotals(quote.id);
 
-    if (oldListId && oldListId !== fetched.listId) {
+    if (!fetched.digikeyError && oldListId && oldListId !== fetched.listId) {
       try {
         await myLists.deleteList(username, oldListId);
       } catch (error) {
@@ -484,6 +845,8 @@ async function runAutoFetch({ username, quote, items, bom, bomHash, oldListId, i
         list_id: fetched.listId,
         total_usd: summary.total_usd,
         line_count: summary.line_count,
+        mouser_calls: fetched.mouserCalls,
+        digikey_error: fetched.digikeyError || null,
       },
       username,
     );
@@ -492,6 +855,7 @@ async function runAutoFetch({ username, quote, items, bom, bomHash, oldListId, i
         quotation_id: quote.id,
         status: "success",
       });
+      io.emit("QuotationUpdate", { quotation_id: quote.id });
     }
   } catch (error) {
     console.error("[DigiKey MyLists] Fetch lỗi:", error);
@@ -546,6 +910,7 @@ module.exports = (io) => ({
         import: importRow,
         prices,
         digikey_status: digikeyStatus,
+        mouser_status: { configured: mouser.isConfigured() },
         quota: quota.getSummary(),
       });
     } catch (error) {
@@ -561,18 +926,19 @@ module.exports = (io) => ({
       if (!quote) return res.status(404).json({ error: "Không tìm thấy báo giá" });
 
       const status = await oauth.getStatus(username);
-      if (!status.connected) {
+      const mouserConfigured = mouser.isConfigured();
+      if (!status.connected && !mouserConfigured) {
         return res.status(409).json({
           code: "DIGIKEY_NOT_CONNECTED",
-          error: "Chưa kết nối DigiKey. Vào Cài đặt để kết nối.",
+          error: "Chưa kết nối DigiKey và chưa cấu hình Mouser.",
         });
       }
 
       const items = await getQuoteItems(quoteId);
-      const bom = buildBomLines(items, quote.board_qty);
+      const bom = buildBomLines(items, 1);
       if (!bom.lines.length) {
         return res.status(400).json({
-          error: "BOM không có linh kiện có MPN để lấy giá DigiKey.",
+          error: "BOM không có linh kiện có MPN để lấy giá.",
         });
       }
 
@@ -626,6 +992,7 @@ module.exports = (io) => ({
           bomHash,
           oldListId,
           io,
+          digikeyConnected: Boolean(status.connected),
         }).catch((error) => {
           console.error("[DigiKey MyLists] Background error:", error);
         });
@@ -648,7 +1015,7 @@ module.exports = (io) => ({
       }
 
       const items = await getQuoteItems(quoteId);
-      const parsed = buildManualRows(req.file.buffer, items, quote.board_qty);
+      const parsed = buildManualRows(req.file.buffer, items, 1);
       const summary = summarizeRows(parsed.rows);
       const existing = await getImportRow(quoteId);
       const exchangeRate =
@@ -663,6 +1030,7 @@ module.exports = (io) => ({
         summary,
         exchangeRate,
       );
+      await recalculateQuoteTotals(quoteId);
       await writeAudit(
         "QuotationComponentPrice",
         quoteId,
@@ -680,11 +1048,255 @@ module.exports = (io) => ({
           quotation_id: quoteId,
           status: "success",
         });
+        io.emit("QuotationUpdate", { quotation_id: quoteId });
       }
 
       const importRow = await getImportRow(quoteId);
       const prices = await getPriceRows(quoteId);
       res.json({ import: importRow, prices });
+    } catch (error) {
+      res.status(400).json({ error: errorMessage(error) });
+    }
+  },
+
+  async saveManual(req, res) {
+    try {
+      const quoteId = Number(req.params.id);
+      const priceId = req.params.priceId
+        ? Number(req.params.priceId)
+        : null;
+      const username = getCaller(req).username;
+      const quote = await getFullQuote(quoteId);
+      if (!quote) return res.status(404).json({ error: "Không tìm thấy báo giá" });
+      if (["Chấp nhận", "Từ chối"].includes(quote.status)) {
+        return res.status(400).json({ error: "Báo giá đã chốt, không thể sửa" });
+      }
+
+      const body = req.body || {};
+      const mpn = String(body.mpn ?? "").trim();
+      if (!mpn) return res.status(400).json({ error: "Vui lòng nhập MPN" });
+
+      const quantity = toNumber(
+        body.quantity_per_board ??
+          body.quantity_purchased ??
+          body.quantity_requested,
+      );
+      if (!(quantity > 0)) {
+        return res.status(400).json({ error: "SL mua/board phải lớn hơn 0" });
+      }
+
+      const unitPrice = Math.max(0, toNumber(body.unit_price_usd));
+      const existingRate = await getImportRow(quoteId);
+      const exchangeRate =
+        body.exchange_rate != null
+          ? Math.max(0, toNumber(body.exchange_rate))
+          : Math.max(0, toNumber(existingRate?.exchange_rate));
+      if (!(exchangeRate > 0)) {
+        return res.status(400).json({
+          error: "Vui lòng nhập tỷ giá trong tab Giá linh kiện trước khi lưu",
+        });
+      }
+
+      let existing = null;
+      if (priceId != null) {
+        if (!Number.isFinite(priceId)) {
+          return res.status(400).json({ error: "Mã dòng giá không hợp lệ" });
+        }
+        const raw = await get(
+          `SELECT * FROM QuotationComponentPrices
+           WHERE id = ? AND quotation_id = ?`,
+          [priceId, quoteId],
+        );
+        if (!raw) {
+          return res.status(404).json({ error: "Không tìm thấy dòng giá" });
+        }
+        existing = parsePriceRow(raw);
+      } else {
+        const key = normalizeMpn(mpn);
+        if (key) {
+          existing =
+            (await getPriceRows(quoteId)).find((row) => {
+              const rowKey = normalizeMpn(
+                row.mpn || row.requested_mpn || row.original_mpn,
+              );
+              return rowKey === key;
+            }) || null;
+        }
+      }
+
+      const key = normalizeMpn(mpn);
+      const existingKey = normalizeMpn(
+        existing?.mpn || existing?.requested_mpn || existing?.original_mpn,
+      );
+      const sameMpn = Boolean(existing && existingKey && existingKey === key);
+      const items = await getQuoteItems(quoteId);
+      const { line, lineNos } = findBomMatch(
+        items,
+        mpn,
+        sameMpn ? existing : null,
+        sameMpn,
+      );
+
+      const warnings = ["Giá nhập thủ công"];
+      if (!lineNos.length) warnings.push("Không khớp dòng BOM");
+
+      const availabilityRaw = body.availability;
+      const availability =
+        availabilityRaw == null || availabilityRaw === ""
+          ? existing?.availability ?? null
+          : Math.round(toNumber(availabilityRaw));
+      const moq =
+        body.moq == null || body.moq === ""
+          ? toNumber(existing?.moq)
+          : Math.max(0, toNumber(body.moq));
+
+      const row = {
+        line_no: existing?.line_no != null ? Number(existing.line_no) : line?.line_no ?? null,
+        source_index: existing?.source_index != null ? Number(existing.source_index) : null,
+        mpn,
+        requested_mpn: existing?.requested_mpn || mpn,
+        original_mpn: existing?.original_mpn || mpn,
+        manufacturer: String(body.manufacturer ?? existing?.manufacturer ?? "").trim(),
+        description: String(
+          body.description ?? existing?.description ?? line?.description ?? "",
+        ).trim(),
+        quantity_requested: quantity,
+        quantity_purchased: quantity,
+        moq,
+        unit_price_usd: unitPrice,
+        extended_price_usd: round2(quantity * unitPrice),
+        availability,
+        stock_status: String(body.stock_status ?? existing?.stock_status ?? "").trim(),
+        reference_designator: String(
+          body.reference_designator ??
+            existing?.reference_designator ??
+            line?.reference_designator ??
+            "",
+        ).trim(),
+        product_notes: String(body.product_notes ?? existing?.product_notes ?? "").trim(),
+        match_status: lineNos.length ? "MATCHED" : "UNMATCHED",
+        matched_line_nos: lineNos,
+        warnings,
+        price_source: "manual",
+        imported_at: nowIso(),
+      };
+
+      await run("BEGIN");
+      try {
+        await ensureImportRow(quoteId, exchangeRate);
+        let saved;
+        if (existing?.id) {
+          await run(
+            `UPDATE QuotationComponentPrices
+             SET line_no = ?, source_index = ?, mpn = ?, requested_mpn = ?,
+                 original_mpn = ?, manufacturer = ?, description = ?,
+                 quantity_requested = ?, quantity_purchased = ?, moq = ?,
+                 unit_price_usd = ?, extended_price_usd = ?, availability = ?,
+                 stock_status = ?, reference_designator = ?, product_notes = ?,
+                 match_status = ?, matched_line_nos = ?, warnings = ?,
+                 price_source = ?, imported_at = ?
+             WHERE id = ? AND quotation_id = ?`,
+            [
+              row.line_no,
+              row.source_index,
+              row.mpn,
+              row.requested_mpn,
+              row.original_mpn,
+              row.manufacturer,
+              row.description,
+              row.quantity_requested,
+              row.quantity_purchased,
+              row.moq,
+              row.unit_price_usd,
+              row.extended_price_usd,
+              row.availability,
+              row.stock_status,
+              row.reference_designator,
+              row.product_notes,
+              row.match_status,
+              JSON.stringify(row.matched_line_nos),
+              JSON.stringify(row.warnings),
+              row.price_source,
+              row.imported_at,
+              existing.id,
+              quoteId,
+            ],
+          );
+          saved = { ...row, id: existing.id, quotation_id: quoteId };
+        } else {
+          const result = await run(
+            `INSERT INTO QuotationComponentPrices
+              (quotation_id, line_no, source_index, mpn, requested_mpn,
+               original_mpn, manufacturer, description, quantity_requested,
+               quantity_purchased, moq, unit_price_usd, extended_price_usd,
+               availability, stock_status, reference_designator, product_notes,
+               match_status, matched_line_nos, warnings, price_source, imported_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              quoteId,
+              row.line_no,
+              row.source_index,
+              row.mpn,
+              row.requested_mpn,
+              row.original_mpn,
+              row.manufacturer,
+              row.description,
+              row.quantity_requested,
+              row.quantity_purchased,
+              row.moq,
+              row.unit_price_usd,
+              row.extended_price_usd,
+              row.availability,
+              row.stock_status,
+              row.reference_designator,
+              row.product_notes,
+              row.match_status,
+              JSON.stringify(row.matched_line_nos),
+              JSON.stringify(row.warnings),
+              row.price_source,
+              row.imported_at,
+            ],
+          );
+          saved = { ...row, id: result.lastID, quotation_id: quoteId };
+        }
+
+        const sync = await syncManualPriceToBom({
+          quote,
+          priceRow: saved,
+          exchangeRate,
+        });
+        const updatedQuote = await recalculateQuoteTotals(quoteId);
+        await run("COMMIT");
+
+        await writeAudit(
+          "QuotationComponentPrice",
+          quoteId,
+          existing?.id ? "manual_update" : "manual_add",
+          existing,
+          { ...saved, exchange_rate: exchangeRate },
+          username,
+        );
+        if (io) {
+          io.emit("QuotationComponentPricesUpdate", {
+            quotation_id: quoteId,
+            status: "success",
+          });
+          io.emit("QuotationUpdate", { quotation_id: quoteId });
+        }
+
+        const prices = await getPriceRows(quoteId);
+        res.json({
+          price: saved,
+          prices,
+          items: sync.items,
+          skipped: sync.skipped,
+          quote: updatedQuote,
+          bom_updated_count: sync.items.length,
+        });
+      } catch (error) {
+        await run("ROLLBACK");
+        throw error;
+      }
     } catch (error) {
       res.status(400).json({ error: errorMessage(error) });
     }
@@ -702,6 +1314,8 @@ module.exports = (io) => ({
         `UPDATE QuotationComponentImports SET exchange_rate = ? WHERE quotation_id = ?`,
         [rate, quoteId],
       );
+      await recalculateQuoteTotals(quoteId);
+      if (io) io.emit("QuotationUpdate", { quotation_id: quoteId });
       res.json({ exchange_rate: rate });
     } catch (error) {
       res.status(500).json({ error: error.message });
@@ -729,6 +1343,7 @@ module.exports = (io) => ({
         await run("ROLLBACK");
         throw error;
       }
+      await recalculateQuoteTotals(quoteId);
       await writeAudit(
         "QuotationComponentPrice",
         quoteId,
@@ -752,6 +1367,7 @@ module.exports = (io) => ({
           quotation_id: quoteId,
           status: "deleted",
         });
+        io.emit("QuotationUpdate", { quotation_id: quoteId });
       }
       res.json({ message: "Đã xoá dữ liệu giá linh kiện" });
     } catch (error) {

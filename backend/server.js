@@ -415,10 +415,12 @@ app.use("/api/Maintenance/Schedule", ScheduleRoutes(io));
 const ProjectSummaryRoutes = require("./routes/Manufacture/Summary.routes.js");
 const ManufactureCountingRoutes = require("./routes/Manufacture/ManufactureCounting.routes.js");
 const PlanManufactureRoutes = require("./routes/Manufacture/PlanManufacture.routes.js");
+const ProductionPlanningRoutes = require("./routes/Manufacture/ProductionPlanning.routes.js");
 
 app.use("/api/Manufacture/Summary", ProjectSummaryRoutes(io));
 app.use("/api/Manufacture/ManufactureCounting", ManufactureCountingRoutes(io));
 app.use("/api/Manufacture/PlanManufacture", PlanManufactureRoutes(io));
+app.use("/api/Manufacture/ProductionPlanning", ProductionPlanningRoutes(io));
 
 //=========== Check PCB =================
 const ProjectPCBRoutes = require("./routes/Check-PCB/ProjectPCB.routes.js");
@@ -468,6 +470,11 @@ app.use("/api/Quotation", QuotationRoutes(io));
 const PurchaseRoutes = require("./routes/Purchase/Purchase.routes.js");
 
 app.use("/api/Purchase", PurchaseRoutes(io));
+
+//=========== Settings (AI cho Production Planning) =================
+const SettingsRoutes = require("./routes/Settings/Settings.routes.js");
+
+app.use("/api/Settings", SettingsRoutes);
 
 // Khi client kết nối
 io.on("connection", (socket) => {

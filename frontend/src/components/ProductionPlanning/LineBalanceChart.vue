@@ -1,0 +1,1277 @@
+<template>
+  <v-card variant="flat" border class="rounded-xl">
+    <v-card-text class="pa-4">
+      <div class="d-flex flex-wrap align-center ga-2 mb-3">
+        <v-icon color="primary" icon="mdi-chart-timeline-variant-shimmer" />
+        <div class="text-subtitle-1 font-weight-bold">
+          Cân bằng chuyền theo công đoạn và nhân viên
+        </div>
+
+        <v-spacer />
+        <v-switch
+          v-model="showActualBars"
+          class="actual-switch"
+          color="primary"
+          label="Hiện thực tế"
+          aria-label="Hiện hoặc ẩn thanh thực tế"
+          size="large"
+          true-icon="mdi-check"
+          false-icon="mdi-close"
+          density="default"
+          hide-details
+          inset
+        ></v-switch>
+        <v-btn
+          variant="tonal"
+          size="small"
+          color="teal"
+          class="text-caption"
+          prepend-icon="mdi-account-search-outline"
+          :loading="mappingLoading"
+          :disabled="mappingLocked"
+          title="Đề xuất tên nhân lực theo công đoạn từ Danh mục nhân sự và nghiệp vụ"
+          @click="$emit('map-employees')"
+        >
+          Đề xuất nhân lực
+        </v-btn>
+        <v-btn
+          variant="tonal"
+          size="small"
+          color="success"
+          class="text-caption"
+          prepend-icon="mdi-file-excel-outline"
+          :loading="exportLoading"
+          :disabled="!chartGroups.length"
+          title="Xuất bảng cân bằng chuyền theo công đoạn kèm nhân viên ra Excel"
+          @click="exportExcel"
+        >
+          Xuất Excel
+        </v-btn>
+        <v-btn
+          variant="tonal"
+          size="small"
+          color="primary"
+          class="text-caption"
+          prepend-icon="mdi-robot-outline"
+          :loading="actualAnalysisLoading"
+          :disabled="!canAnalyzeActual"
+          :title="
+            canAnalyzeActual
+              ? 'AI đề xuất nhân lực theo thời gian thực tế'
+              : 'Cần nhập đủ thời gian thực tế cho tất cả công đoạn'
+          "
+          @click="$emit('analyze-actual')"
+        >
+          AI đề xuất thời gian thực tế
+        </v-btn>
+        <v-btn
+          variant="text"
+          size="small"
+          icon
+          class="actual-ai-bell"
+          aria-label="Mở đề xuất nhân lực AI"
+          :disabled="actualAnalysisLoading"
+          :title="
+            hasActualAnalysis
+              ? 'Mở đề xuất nhân lực đã lưu'
+              : canAnalyzeActual
+                ? 'Phân tích và mở đề xuất nhân lực'
+                : 'Cần nhập đủ thời gian thực tế cho tất cả công đoạn'
+          "
+          @click="$emit('show-actual-analysis')"
+        >
+          <v-badge
+            :content="actualAnalysisWarningCount"
+            :model-value="hasActualAnalysis && actualAnalysisWarningCount > 0"
+            color="error"
+          >
+            <v-icon
+              :icon="
+                hasActualAnalysis && actualAnalysisWarningCount > 0
+                  ? 'mdi-bell-alert-outline'
+                  : 'mdi-bell-outline'
+              "
+              :color="
+                hasActualAnalysis && actualAnalysisWarningCount > 0
+                  ? '#D500F9'
+                  : 'medium-emphasis'
+              "
+            />
+          </v-badge>
+        </v-btn>
+      </div>
+
+      <div v-if="chartGroups.length" class="chart-shell">
+        <div class="gantt-scroll">
+          <div ref="innerRef" class="gantt-inner">
+            <!-- Trục thời gian -->
+            <div class="grow-row axis-row">
+              <span class="axis-spacer"></span>
+              <div ref="axisRef" class="axis">
+                <span
+                  v-for="tick in ticks"
+                  :key="tick"
+                  :class="{ 'axis-tick--last': tick === scaleMax }"
+                  :style="{ left: `${(tick / scaleMax) * 100}%` }"
+                >
+                  {{ formatTick(tick) }}
+                </span>
+              </div>
+            </div>
+
+            <template v-for="group in chartGroups" :key="group.key">
+              <!-- Banner công đoạn / trạm -->
+              <div
+                class="shr"
+                :class="`shr--${group.variant}`"
+                role="button"
+                tabindex="0"
+                @click="$emit('select', group.process)"
+                @keyup.enter="$emit('select', group.process)"
+              >
+                <b class="text-truncate">{{ group.station.station_name }}</b>
+                <span class="text-medium-emphasis text-truncate">
+                  {{ group.process.department_name || 'Chưa gán phòng ban' }} ·
+                  CT {{ formatNumber(group.station.planning_time_seconds, 1) }}s
+                  · {{ group.peopleCount }}/{{
+                    group.station.required_manpower
+                  }}
+                  người
+                </span>
+                <v-chip
+                  v-if="group.station.shortage_manpower > 0"
+                  size="x-small"
+                  color="error"
+                  variant="tonal"
+                >
+                  thiếu {{ group.station.shortage_manpower }}
+                </v-chip>
+                <v-chip
+                  v-if="targetQuantity > 0"
+                  size="x-small"
+                  :color="pcsColor(group)"
+                  variant="tonal"
+                >
+                  PCS {{ formatNumber(group.pcsCapacity, 0) }}/{{
+                    formatNumber(targetQuantity, 0)
+                  }}
+                </v-chip>
+                <template v-if="group.hasOvertime">
+                  <v-chip size="x-small" color="info" variant="tonal">
+                    Tăng ca {{ formatDuration(group.overtimeSeconds) }}
+                  </v-chip>
+                  <v-btn
+                    size="x-small"
+                    variant="text"
+                    density="compact"
+                    icon="mdi-close-circle-outline"
+                    title="Bỏ tăng ca"
+                    :disabled="locked"
+                    @click.stop="clearOvertime(group)"
+                  />
+                </template>
+                <template v-if="group.canApplyOvertime">
+                  <v-menu
+                    :model-value="Boolean(overtimeMenu[group.key])"
+                    location="bottom end"
+                    :close-on-content-click="false"
+                    @update:model-value="setOvertimeMenu(group, $event)"
+                  >
+                    <template #activator="{ props: menuProps }">
+                      <span class="d-inline-flex" @click.stop>
+                        <v-chip
+                          v-bind="menuProps"
+                          size="x-small"
+                          color="warning"
+                          variant="tonal"
+                        >
+                          {{
+                            group.hasOvertime
+                              ? 'Đề xuất tăng ca thêm'
+                              : 'Đề xuất tăng ca'
+                          }}
+                          {{ formatDuration(group.overtimeNeeded) }}
+                        </v-chip>
+                      </span>
+                    </template>
+                    <v-card density="compact" max-width="190">
+                      <v-list density="compact" class="py-1">
+                        <v-list-item
+                          v-for="hours in overtimeOptions"
+                          :key="hours"
+                          :title="`${hours} giờ`"
+                          :active="overtimeSelectedHours(group) === hours"
+                          density="compact"
+                          @click="chooseOvertime(group, hours)"
+                        />
+                      </v-list>
+                      <v-divider />
+                      <v-card-actions class="justify-end py-1">
+                        <v-btn
+                          size="small"
+                          variant="tonal"
+                          color="warning"
+                          density="compact"
+                          :disabled="locked"
+                          class="text-caption"
+                          @click.stop="applyOvertime(group)"
+                        >
+                          Áp dụng
+                        </v-btn>
+                      </v-card-actions>
+                    </v-card>
+                  </v-menu>
+                </template>
+                <v-btn
+                  size="x-small"
+                  variant="text"
+                  density="compact"
+                  icon="mdi-pencil-outline"
+                  :title="
+                    actualLocked
+                      ? 'Không thể nhập thực tế cho kế hoạch này'
+                      : 'Nhập thời gian thực tế'
+                  "
+                  :disabled="actualLocked"
+                  @click.stop="openActual(group)"
+                />
+              </div>
+
+              <!-- Từng nhân viên -->
+              <div
+                v-for="person in group.people"
+                :key="`${group.key}-${person.index}`"
+                class="grow-row"
+              >
+                <span
+                  class="person-label"
+                  :class="{ 'person-label--ghost': person.ghost }"
+                  :title="person.personDetail || person.label"
+                >
+                  <v-icon
+                    v-if="person.warning"
+                    size="12"
+                    color="error"
+                    icon="mdi-alert"
+                  />{{ person.label }}
+                </span>
+                <div class="track" :style="{ '--gs': gridSize }">
+                  <div
+                    class="win"
+                    :style="{
+                      left: `${group.leftPercent}%`,
+                      width: `${group.widthPercent}%`,
+                    }"
+                  />
+                  <v-tooltip
+                    location="top"
+                    :text="personTooltip(group, person)"
+                  >
+                    <template #activator="{ props: tooltipProps }">
+                      <div
+                        v-bind="tooltipProps"
+                        class="gb"
+                        :class="[
+                          personClass(group, person),
+                          `gb--${person.textSize}`,
+                        ]"
+                        :style="{
+                          left: `${group.leftPercent}%`,
+                          width: `${person.percent}%`,
+                        }"
+                        @click.stop="
+                          emit('assign', {
+                            process: group.process,
+                            station: group.station,
+                            person,
+                            personIndex: person.index,
+                          })
+                        "
+                      >
+                        <span class="gb-text">
+                          {{ person.labelText }}
+                        </span>
+                        <i
+                          v-if="!person.ghost"
+                          class="hd"
+                          @pointerdown.stop="startDrag($event, group, person)"
+                        />
+                      </div>
+                    </template>
+                  </v-tooltip>
+                </div>
+              </div>
+
+              <div
+                v-if="showActualBars && group.hasActual"
+                class="grow-row actual-row"
+              >
+                <span class="person-label person-label--actual"> Thực tế </span>
+                <div class="track" :style="{ '--gs': gridSize }">
+                  <v-tooltip location="top" :text="actualTooltip(group)">
+                    <template #activator="{ props: tooltipProps }">
+                      <div
+                        v-bind="tooltipProps"
+                        class="gb gb--actual"
+                        :class="[
+                          `gb--${group.actualTextSize}`,
+                          { 'gb--actual-warning': group.actualWarning },
+                        ]"
+                        :style="{
+                          left: `${group.leftPercent}%`,
+                          width: `${group.actualPercent}%`,
+                        }"
+                      >
+                        <span
+                          v-if="group.actualWarning"
+                          class="actual-warning"
+                          role="button"
+                          tabindex="0"
+                          :title="group.actualWarningMessage"
+                          @pointerdown.stop
+                          @click.stop="openActualWarning"
+                          @keyup.enter.stop="openActualWarning"
+                        >
+                          !
+                        </span>
+                        <span class="gb-text">
+                          {{ group.actualLabelText }}
+                        </span>
+                        <i
+                          class="hd"
+                          @pointerdown.stop="startActualDrag($event, group)"
+                        />
+                      </div>
+                    </template>
+                  </v-tooltip>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="text-center py-8 text-medium-emphasis text-caption">
+        <v-icon size="38" icon="mdi-chart-timeline-variant" class="mb-2" />
+        <div>Chưa có công đoạn để dựng biểu đồ cân bằng chuyền.</div>
+      </div>
+
+      <div class="d-flex flex-wrap ga-4 mt-3 text-caption text-medium-emphasis">
+        <span class="d-flex align-center ga-1">
+          <span class="legend-dot legend-dot--primary"></span>
+          Thời gian làm việc của 1 nhân viên tại 1 công đoạn
+        </span>
+        <span class="d-flex align-center ga-1">
+          <span class="legend-dot legend-dot--error"></span>
+          Chưa đạt PCS/target (cần thêm người hoặc tăng ca)
+        </span>
+        <span class="d-flex align-center ga-1">
+          <span class="legend-dot legend-dot--warning"></span>
+          Kéo mép phải để kéo dài công đoạn; các công đoạn sau tự dời theo
+        </span>
+        <span v-if="showActualBars" class="d-flex align-center ga-1">
+          <span class="legend-dot legend-dot--actual"></span>
+          Thời gian thực tế (s/pcs) · dấu ! = chưa đạt target
+        </span>
+      </div>
+    </v-card-text>
+  </v-card>
+</template>
+
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { formatNumber, toNumber } from '@/utils/productionPlanning.js';
+import { exportLineBalanceExcel } from '@/utils/lineBalanceExcel.js';
+
+const props = defineProps({
+  calculation: { type: Object, required: true },
+  plan: { type: Object, default: () => ({}) },
+  effectiveTakt: { type: Number, default: 0 },
+  targetQuantity: { type: Number, default: 0 },
+  actualMetrics: { type: Object, default: () => ({}) },
+  actualLocked: { type: Boolean, default: false },
+  actualAnalysisLoading: { type: Boolean, default: false },
+  hasActualAnalysis: { type: Boolean, default: false },
+  actualAnalysisWarningCount: { type: Number, default: 0 },
+  mappingLoading: { type: Boolean, default: false },
+  mappingLocked: { type: Boolean, default: false },
+  locked: { type: Boolean, default: false },
+  signature: { type: String, default: '' },
+  allocations: { type: Array, default: () => [] },
+});
+
+const emit = defineEmits([
+  'select',
+  'assign',
+  'edit-actual',
+  'analyze-actual',
+  'show-actual-analysis',
+  'map-employees',
+  'update-time',
+  'apply-overtime',
+  'clear-overtime',
+]);
+
+const adjustments = ref({});
+const actualAdjustments = ref({});
+const overtimeMenu = ref({});
+const overtimeSelection = ref({});
+const overtimeOptions = [1, 2, 3, 4, 5, 6, 7, 8];
+const exportLoading = ref(false);
+const showActualBars = ref(true);
+const innerRef = ref(null);
+const axisRef = ref(null);
+const trackWidth = ref(0);
+let resizeObserver = null;
+
+// Đo bề rộng thực của track để chọn bước trục phù hợp (tránh nhãn chồng).
+function measureTrack() {
+  const node = axisRef.value;
+  if (!node) return;
+  const width = node.getBoundingClientRect().width;
+  if (width > 0) trackWidth.value = width;
+}
+
+onMounted(() => {
+  measureTrack();
+  if (typeof ResizeObserver !== 'undefined' && innerRef.value) {
+    resizeObserver = new ResizeObserver(() => measureTrack());
+    resizeObserver.observe(innerRef.value);
+  }
+});
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+});
+
+// ====== Dựng danh sách trạm/nhân viên (giống drawGantt của HTML gốc) ======
+// Đơn vị đo là GIÂY/NGƯỜI: def = CT / số người.
+// offset tích luỹ theo def (mỗi trạm chiếm def giây trên trục).
+const groups = computed(() => {
+  const list = [];
+  const counters = new Map();
+  const allocationByStation = new Map();
+  let offset = 0;
+
+  for (const row of props.allocations || []) {
+    const stationId = Number(row.plan_station_id);
+    if (!stationId) continue;
+    if (!allocationByStation.has(stationId))
+      allocationByStation.set(stationId, []);
+    allocationByStation.get(stationId).push(row);
+  }
+
+  for (const process of props.calculation?.processes || []) {
+    for (const station of process.stations || []) {
+      const allocated = Math.max(
+        0,
+        Math.floor(toNumber(station.allocated_manpower))
+      );
+      const required = Math.max(
+        0,
+        Math.floor(toNumber(station.required_manpower))
+      );
+      const seconds = Math.max(0, toNumber(station.planning_time_seconds));
+      const isMachine = toNumber(process.use_machine, 0) === 1;
+      const barStaffing = isMachine ? 1 : Math.max(1, allocated || required);
+      const stationAllocations =
+        allocationByStation.get(Number(station.plan_station_id)) || [];
+      const displayedPeople = stationAllocations.length || allocated;
+      const rows = Math.max(required, allocated, stationAllocations.length, 1);
+      const def = seconds / barStaffing;
+
+      const key = `${process.plan_process_id}_${
+        station.station_key ?? station.plan_station_id ?? station.station_name
+      }`;
+
+      const people = Array.from({ length: rows }, (_, index) => {
+        const allocation = stationAllocations[index] || null;
+        const isGhost = index >= displayedPeople;
+        const keepPlaceholder = !allocation && index < allocated;
+        const placeholder = nextPersonLabel(counters, process);
+        const label = allocation
+          ? allocation.employee_name || allocation.employee_id
+          : keepPlaceholder
+            ? placeholder
+            : 'Chưa có người';
+        const personDetail = allocation
+          ? [
+              allocation.employee_name || '',
+              allocation.employee_id ? `Mã: ${allocation.employee_id}` : '',
+              allocation.note || '',
+              toNumber(allocation.is_dual) ? 'Kiêm 2 vị trí' : '',
+              toNumber(allocation.cross_department) ? 'Chéo phòng ban' : '',
+              allocation.mapping_warning || '',
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : '';
+        return {
+          index,
+          ghost: isGhost,
+          placeholder: keepPlaceholder,
+          label,
+          employeeName: allocation?.employee_name || '',
+          employeeCode: allocation?.employee_id || '',
+          personDetail,
+          warning: Boolean(allocation?.mapping_warning),
+          warningText: allocation?.mapping_warning || '',
+          duration: 0,
+          percent: 0,
+          labelText: '',
+          textSize: 'md',
+        };
+      });
+
+      list.push({
+        key,
+        process,
+        station,
+        def,
+        barStaffing,
+        start: offset,
+        isMachine,
+        peopleCount: allocated,
+        requiredCount: required,
+        people,
+        variant: 'ok',
+      });
+
+      offset += def;
+    }
+  }
+
+  return list;
+});
+
+function nextPersonLabel(counters, process) {
+  const processKey = process.plan_process_id ?? process.process_id ?? 'x';
+  const current = (counters.get(processKey) || 0) + 1;
+  counters.set(processKey, current);
+  const prefix = String(process.process_name || processKey)
+    .replace(/\s+/g, '')
+    .slice(0, 6)
+    .toUpperCase();
+  return `NV ${prefix}-${String(current).padStart(2, '0')}`;
+}
+
+// ====== Trục thời gian ======
+// Quy trình sử dụng máy chiếm đúng thời gian đã kéo; các trạm sau dịch theo.
+const totalSeconds = computed(() => {
+  let cursor = 0;
+  for (const group of groups.value) {
+    const duration = adjustedDuration(group);
+    cursor += Math.max(0, duration || group.def);
+  }
+  return cursor;
+});
+
+function processKeyOf(process) {
+  return String(
+    process?.plan_process_id ?? process?.process_id ?? process?.id ?? ''
+  );
+}
+
+const actualEndSeconds = computed(() => {
+  if (!showActualBars.value) return 0;
+  let max = 0;
+  for (const group of groups.value) {
+    const actual =
+      props.actualMetrics?.byProcess?.[processKeyOf(group.process)] || null;
+    const seconds = toNumber(actual?.actual_seconds, 0);
+    if (!actual?.hasActual || seconds <= 0) continue;
+    max = Math.max(max, group.start + seconds);
+  }
+  return max;
+});
+
+const AXIS_STEPS = [
+  5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000, 20000,
+];
+
+// Khoảng cách tối thiểu giữa 2 nhãn trục (px) để chữ không chồng lên nhau.
+// Nhãn trục rộng tối đa ~40px và được neo giữa → cần G ≥ 1.5 × W + lề an toàn.
+const MIN_TICK_GAP = 72;
+
+const scaleMax = computed(() => {
+  const raw = Math.max(
+    totalSeconds.value * 1.05,
+    actualEndSeconds.value * 1.05,
+    100
+  );
+  const steps = [50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
+  const step = steps.find((item) => raw / item <= 12) || 10000;
+  return Math.ceil(raw / step) * step;
+});
+
+// Bước trục: ưu tiên bước nhỏ nhất mà các nhãn vẫn không chồng nhau,
+// đồng thời chia hết scaleMax để nhãn cuối luôn nằm đúng mép phải.
+const stepSize = computed(() => {
+  const total = scaleMax.value;
+  const width = trackWidth.value;
+
+  if (width <= 0) {
+    const fallback = [50, 100, 200, 250, 500, 1000, 2000, 5000];
+    return fallback.find((item) => total / item <= 12) || 1000;
+  }
+
+  const maxTicks = Math.max(2, Math.floor(width / MIN_TICK_GAP));
+  const byGap = AXIS_STEPS.find((item) => total / item <= maxTicks) || 20000;
+
+  // Bước phải chia hết scaleMax (nhãn cuối đúng mép phải)
+  const divides = AXIS_STEPS.filter(
+    (item) => item >= byGap && total % item === 0
+  );
+  const step = divides[0] || byGap;
+
+  // Nhãn neo giữa (transform -30%) nên mép phải vượt 30% bề rộng nhãn.
+  // Nếu chưa đủ lề, dời sang bước lớn hơn để không bị cắt/chồng.
+  const needed = Math.ceil((width * 0.7) / total);
+  let finalStep = step;
+  while (finalStep < needed && AXIS_STEPS.includes(finalStep * 2)) {
+    finalStep *= 2;
+  }
+  return finalStep;
+});
+
+const ticks = computed(() => {
+  const step = stepSize.value;
+  const result = [];
+  for (let value = 0; value <= scaleMax.value; value += step) {
+    result.push(value);
+  }
+  return result;
+});
+
+const gridSize = computed(
+  () => `${(stepSize.value / scaleMax.value) * 100}% 100%`
+);
+
+// ====== Dựng thời gian, PCS và tăng ca theo từng công đoạn ======
+const resolvedGroups = computed(() => {
+  const list = groups.value.map((item) => ({
+    ...item,
+    people: item.people.map((person) => ({ ...person })),
+  }));
+  const target = toNumber(props.targetQuantity, 0);
+  const netAvailable = toNumber(props.calculation?.net_available_seconds, 0);
+  const efficiencyPercent = toNumber(props.plan?.efficiency_percent, 100);
+
+  let cursor = 0;
+  for (const group of list) {
+    group.start = cursor;
+
+    const duration = adjustedDuration(group);
+    group.people.forEach((person) => {
+      person.duration = duration;
+      person.percent = Math.max(
+        0,
+        Math.min(100, (duration / scaleMax.value) * 100)
+      );
+      person.textSize = personSizeClass(person.percent);
+      person.labelText = `${Math.round(duration)}s`;
+    });
+
+    const span = group.people.length
+      ? Math.max(...group.people.map((person) => person.duration))
+      : group.def;
+    group.span = span;
+    group.leftPercent = (group.start / scaleMax.value) * 100;
+    group.widthPercent = Math.max(
+      0.5,
+      Math.min(100, (Math.max(span, 0) / scaleMax.value) * 100)
+    );
+
+    const hasShortage = toNumber(group.station.shortage_manpower) > 0;
+    group.pcsCapacity = toNumber(group.station.actual_capacity_quantity, 0);
+    group.pcsTarget = target;
+    group.pcsOk = target <= 0 || group.pcsCapacity + 0.5 >= target;
+    group.variant = hasShortage || !group.pcsOk ? 'er' : 'ok';
+
+    const processKey = processKeyOf(group.process);
+    const actual = props.actualMetrics?.byProcess?.[processKey] || null;
+    group.actualSeconds = toNumber(actual?.actual_seconds, 0);
+    group.actualGoodQuantity = toNumber(actual?.good_quantity, 0);
+    group.hasActual = Boolean(actual?.hasActual) && group.actualSeconds > 0;
+
+    const actualOverride = actualAdjustments.value[group.key];
+    const actualSeconds =
+      actualOverride != null
+        ? Math.max(0.1, Number(actualOverride))
+        : group.actualSeconds;
+    group.actualProcessSeconds = actualSeconds;
+    group.actualPercent = Math.max(
+      0,
+      Math.min(100, (actualSeconds / scaleMax.value) * 100)
+    );
+    group.actualTextSize = personSizeClass(group.actualPercent);
+    group.actualLabelText = `${Math.round(actualSeconds)}s`;
+    group.actualWarning = actual?.meets_target === false;
+    group.actualWarningMessage = group.actualWarning
+      ? buildActualWarningMessage(actual)
+      : '';
+
+    const allocated = toNumber(group.station.allocated_manpower, 0);
+    const parallel = Math.max(
+      1,
+      Math.trunc(toNumber(group.station.parallel_capacity, 1)) || 1
+    );
+    const efficiency = group.isMachine ? 1 : efficiencyPercent / 100;
+    const seconds = toNumber(group.station.planning_time_seconds, 0);
+    const overtimeSeconds = Math.max(
+      0,
+      toNumber(group.station.overtime_seconds, 0)
+    );
+    const neededAvailable =
+      target > 0 && allocated > 0 && seconds > 0 && efficiency > 0
+        ? (target * seconds) / (allocated * parallel * efficiency)
+        : 0;
+    const overtimeNeeded = Math.max(
+      0,
+      Math.ceil((neededAvailable - netAvailable) / 300) * 300
+    );
+
+    group.overtimeSeconds = overtimeSeconds;
+    group.hasOvertime = overtimeSeconds > 0;
+    group.overtimeNeeded = overtimeNeeded;
+    group.canApplyOvertime =
+      !props.locked &&
+      allocated > 0 &&
+      !group.pcsOk &&
+      overtimeNeeded > 0;
+
+    cursor += span;
+  }
+
+  return list;
+});
+
+const chartGroups = computed(() => resolvedGroups.value);
+
+async function exportExcel() {
+  if (!chartGroups.value.length) return;
+  exportLoading.value = true;
+  try {
+    await exportLineBalanceExcel({
+      plan: props.plan,
+      groups: chartGroups.value,
+      effectiveTakt: props.effectiveTakt,
+      targetQuantity: props.targetQuantity,
+      actualMetrics: props.actualMetrics,
+    });
+  } finally {
+    exportLoading.value = false;
+  }
+}
+
+const canAnalyzeActual = computed(
+  () =>
+    Boolean(props.actualMetrics?.complete) &&
+    toNumber(props.targetQuantity, 0) > 0
+);
+
+watch(
+  () => props.signature,
+  () => {
+    adjustments.value = {};
+    actualAdjustments.value = {};
+    overtimeMenu.value = {};
+  }
+);
+
+watch(
+  () => props.actualMetrics,
+  () => {
+    actualAdjustments.value = {};
+  }
+);
+
+function openActual(group) {
+  if (props.actualLocked) return;
+  emit('edit-actual', {
+    process: group.process,
+    station: group.station,
+  });
+}
+
+function adjustedDuration(group) {
+  const override = adjustments.value[group.key];
+  if (override != null) return Math.max(5, Number(override));
+  return group.def;
+}
+
+function personClass(group, person) {
+  if (person.ghost) return 'gb--ghost';
+  if (!group.pcsOk) return 'gb--ex';
+  return '';
+}
+
+// Cỡ chữ theo bề rộng thanh (thanh càng hẹp chữ càng nhỏ)
+function personSizeClass(percent) {
+  if (percent >= 18) return 'md';
+  if (percent >= 10) return 'sm';
+  if (percent >= 6) return 'xs';
+  return 'xxs';
+}
+
+function personTooltip(group, person) {
+  if (person.ghost) {
+    return person.placeholder
+      ? 'Chưa mapping được nhân sự, giữ tên tạm'
+      : 'Chưa phân bổ nhân lực cho công đoạn này';
+  }
+  const parts = [
+    person.label,
+    `${formatNumber(person.duration, 1)}s`,
+    `cần ${group.station.required_manpower} người`,
+    `PCS ${formatNumber(group.pcsCapacity, 0)}/${formatNumber(
+      group.pcsTarget,
+      0
+    )}`,
+  ];
+  return parts.join(' · ');
+}
+
+function buildActualWarningMessage(actual) {
+  const target = toNumber(props.targetQuantity, 0);
+  const ownCapacity = toNumber(actual?.own_actual_capacity, 0);
+  if (actual?.use_machine) {
+    return `Công đoạn máy chỉ đạt ${formatNumber(ownCapacity, 0)}/${formatNumber(target, 0)} pcs, không thể tăng người.`;
+  }
+  const missing = Math.max(
+    0,
+    toNumber(actual?.required_staff, 0) - toNumber(actual?.current_staff, 0)
+  );
+  return missing > 0
+    ? `Cần thêm ${missing} người để đạt target (hiện ${formatNumber(ownCapacity, 0)}/${formatNumber(target, 0)} pcs).`
+    : `Năng lực thực tế ${formatNumber(ownCapacity, 0)}/${formatNumber(target, 0)} pcs chưa đạt target.`;
+}
+
+function openActualWarning() {
+  if (props.hasActualAnalysis) {
+    emit('show-actual-analysis');
+  } else if (canAnalyzeActual.value) {
+    emit('analyze-actual');
+  }
+}
+
+function actualTooltip(group) {
+  const actual =
+    props.actualMetrics?.byProcess?.[processKeyOf(group.process)] || null;
+  const parts = [`Thực tế ${formatNumber(group.actualProcessSeconds, 1)}s/pcs`];
+  if (actual?.current_staff != null) {
+    parts.push(`${actual.current_staff} người hiện tại`);
+  }
+  if (actual?.required_staff != null) {
+    parts.push(`cần ${actual.required_staff} người`);
+  }
+  if (actual?.own_actual_capacity != null) {
+    parts.push(`năng lực ${formatNumber(actual.own_actual_capacity, 0)} pcs`);
+  }
+  if (group.actualWarning) parts.push(group.actualWarningMessage);
+  parts.push('kéo mép phải để so sánh');
+  return parts.join(' · ');
+}
+
+function formatTick(value) {
+  if (value >= 60) return `${formatNumber(value / 60, 1)}m`;
+  return `${formatNumber(value, 0)}s`;
+}
+
+function formatDuration(seconds) {
+  const total = Math.max(0, Math.round(toNumber(seconds, 0)));
+  if (total >= 3600) {
+    return `${formatNumber(total / 3600, total % 3600 === 0 ? 0 : 1)}h`;
+  }
+  if (total >= 60) return `${Math.ceil(total / 60)}m`;
+  return `${total}s`;
+}
+
+function pcsColor(group) {
+  if (!group.pcsTarget) return 'grey';
+  if (group.pcsOk) return 'success';
+  if (group.pcsCapacity >= group.pcsTarget * 0.9) return 'warning';
+  return 'error';
+}
+
+function overtimeSelectedHours(group) {
+  return overtimeSelection.value[group.key] || 1;
+}
+
+function setOvertimeMenu(group, value) {
+  overtimeMenu.value = {
+    ...overtimeMenu.value,
+    [group.key]: Boolean(value),
+  };
+}
+
+function chooseOvertime(group, hours) {
+  overtimeSelection.value = {
+    ...overtimeSelection.value,
+    [group.key]: hours,
+  };
+}
+
+function applyOvertime(group) {
+  if (props.locked || !group) return;
+  const hours = overtimeSelectedHours(group);
+  if (hours < 1) return;
+  setOvertimeMenu(group, false);
+  emit('apply-overtime', {
+    process: group.process,
+    seconds: hours * 3600,
+  });
+}
+
+function clearOvertime(group) {
+  if (props.locked || !group) return;
+  emit('clear-overtime', { process: group.process });
+}
+
+function setAdjustment(key, value) {
+  adjustments.value = {
+    ...adjustments.value,
+    [key]: value,
+  };
+}
+
+function setActualAdjustment(key, value) {
+  actualAdjustments.value = {
+    ...actualAdjustments.value,
+    [key]: value,
+  };
+}
+
+function startDrag(event, group, person) {
+  if (props.locked || person.ghost) return;
+
+  const track = event.currentTarget?.closest('.track');
+  const trackWidth = track?.getBoundingClientRect().width || 1;
+  const startX = event.clientX;
+  const startDuration = person.duration;
+  let latestDuration = startDuration;
+
+  const onMove = (moveEvent) => {
+    const delta = ((moveEvent.clientX - startX) / trackWidth) * scaleMax.value;
+    const next = Math.max(
+      5,
+      Math.min(Math.round(startDuration + delta), scaleMax.value - group.start)
+    );
+    latestDuration = next;
+    setAdjustment(group.key, next);
+  };
+
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    if (latestDuration === startDuration) return;
+    emit('update-time', {
+      process: group.process,
+      seconds: latestDuration * Math.max(1, group.barStaffing || 1),
+    });
+  };
+
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+}
+
+function startActualDrag(event, group) {
+  if (!group.hasActual) return;
+
+  const track = event.currentTarget?.closest('.track');
+  const trackWidth = track?.getBoundingClientRect().width || 1;
+  const startX = event.clientX;
+  const startDuration = group.actualProcessSeconds;
+  const maxDuration = Math.max(0.1, scaleMax.value - group.start);
+
+  const onMove = (moveEvent) => {
+    const delta = ((moveEvent.clientX - startX) / trackWidth) * scaleMax.value;
+    const next = Math.max(0.1, Math.min(startDuration + delta, maxDuration));
+    setActualAdjustment(group.key, Math.round(next * 10) / 10);
+  };
+
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+  };
+
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+}
+</script>
+
+<style scoped>
+.actual-switch {
+  flex: 0 0 auto;
+  margin-inline: 0;
+}
+
+.actual-switch :deep(.v-label) {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.chart-shell {
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.gantt-scroll {
+  overflow-x: hidden;
+  padding: 10px 12px 12px;
+}
+
+.gantt-inner {
+  display: block;
+  width: 100%;
+}
+
+/* Hàng: cột trái = nhãn, cột phải = track thời gian */
+.grow-row {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin: 3px 0;
+}
+
+.axis-row {
+  margin-bottom: 6px;
+}
+
+.actual-row {
+  margin: 2px 0 7px;
+}
+
+.person-label--actual {
+  color: #d500f9;
+  font-weight: 700;
+}
+
+.axis-spacer {
+  display: block;
+}
+
+.axis {
+  position: relative;
+  height: 18px;
+  font-size: 0.62rem;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.axis span {
+  position: absolute;
+  transform: translateX(-30%);
+  white-space: nowrap;
+}
+
+.axis span:first-child {
+  transform: none;
+}
+
+/* Nhãn cuối neo mép phải để không bị cắt khi khung vừa màn hình */
+.axis .axis-tick--last {
+  transform: translateX(-100%);
+}
+
+/* Track có nét lưới dọc theo bước thời gian */
+.track {
+  position: relative;
+  height: 26px;
+  background-image: linear-gradient(
+    to right,
+    rgba(var(--v-border-color), var(--v-border-opacity)) 1px,
+    transparent 1px
+  );
+  background-size: var(--gs, 10% 100%);
+  border-radius: 4px;
+}
+
+.win {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(var(--v-theme-primary), 0.14);
+  border-radius: 4px;
+}
+
+/* Thanh nhân viên */
+.gb {
+  position: absolute;
+  top: 3px;
+  height: 20px;
+  border-radius: 5px;
+  background: rgb(var(--v-theme-primary));
+  color: #fff;
+  font-size: 0.78rem;
+  line-height: 20px;
+  /* padding phải ≥ 6px để dành chỗ cho handle kéo mép phải (.hd) */
+  padding: 0 7px 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* Thanh thời gian của nhân viên: nhấn để chọn nhân sự */
+.gb:not(.gb--actual):hover {
+  filter: brightness(1.06);
+  box-shadow: 0 0 0 2px rgba(var(--v-theme-primary), 0.35);
+}
+
+.gb-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: clip;
+  pointer-events: none;
+}
+
+/* Thu nhỏ chữ khi thanh hẹp */
+.gb--md {
+  font-size: 0.78rem;
+}
+
+.gb--sm {
+  font-size: 0.72rem;
+  padding: 0 7px 0 3px;
+}
+
+.gb--xs {
+  font-size: 0.64rem;
+  padding: 0 7px 0 2px;
+}
+
+.gb--xxs {
+  font-size: 0.56rem;
+  padding: 0 7px 0 1px;
+}
+
+.gb--ex {
+  background: rgb(var(--v-theme-error));
+}
+
+.gb--ghost {
+  background: transparent;
+  border: 2px dashed rgb(var(--v-theme-error));
+  color: rgb(var(--v-theme-error));
+  line-height: 18px;
+  cursor: default;
+}
+
+.gb--actual {
+  background: #d500f9;
+  box-shadow:
+    0 0 0 1px rgba(213, 0, 249, 0.35),
+    0 0 10px rgba(213, 0, 249, 0.45);
+}
+
+.gb--actual .hd {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.gb--actual-warning .gb-text {
+  padding-left: 14px;
+}
+
+.actual-warning {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  color: #c400e6;
+  font-size: 0.62rem;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(213, 0, 249, 0.5);
+}
+
+/* Handle kéo mép phải: mỏng lại, nằm trong padding phải đã dành riêng */
+.hd {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+  background: rgba(0, 0, 0, 0.24);
+  touch-action: none;
+}
+
+.hd:hover {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+/* Banner trạm */
+.shr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 4px 8px;
+  border-left: 4px solid rgb(var(--v-theme-success));
+  border-radius: 0 6px 6px 0;
+  background: rgba(var(--v-theme-on-surface), 0.03);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.shr--er {
+  border-left-color: rgb(var(--v-theme-error));
+}
+
+.shr b {
+  font-size: 0.78rem;
+}
+
+/* Nhãn nhân viên */
+.person-label {
+  font-size: 0.68rem;
+  color: rgba(var(--v-theme-on-surface), 0.65);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-label--ghost {
+  color: rgb(var(--v-theme-error));
+}
+
+/* Legend */
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.legend-dot--primary {
+  background: rgb(var(--v-theme-primary));
+}
+
+.legend-dot--error {
+  background: rgb(var(--v-theme-error));
+}
+
+.legend-dot--warning {
+  background: rgb(var(--v-theme-warning));
+}
+
+.legend-dot--actual {
+  background: #d500f9;
+}
+</style>

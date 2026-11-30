@@ -435,7 +435,7 @@ import { ref, onMounted, computed, reactive, watch } from 'vue';
 import InputSearch from '@/components/Input-Search.vue';
 import InputFiles from '@/components/Input-Files.vue';
 import InputField from '@/components/Input-Field.vue';
-import InputSelect from '@/components/Input-Select.vue';
+// import InputSelect from '@/components/Input-Select.vue';
 import InputTextarea from '@/components/Input-Textarea.vue';
 import ButtonImportFile from '@/components/Button-ImportFile.vue';
 import ButtonDownload from '@/components/Button-Download.vue';
@@ -455,8 +455,8 @@ import { useManufacture } from '@/composables/Manufacture/useManufacture';
 import { statusChip } from '@/utils/deliveryStatus.js';
 
 // Khởi tạo các composables và biến môi trường
-const { manufacture, manufactureError } = useManufacture();
-const { mdAndDown, lgAndUp } = useDisplay();
+const { manufacture } = useManufacture();
+const { mdAndDown } = useDisplay();
 // Khởi tạo các biến môi trường
 const Url = import.meta.env.VITE_API_URL;
 const router = useRouter();
@@ -472,7 +472,7 @@ const DialogAdd = ref(false);
 const DialogLoading = ref(false);
 
 // Khởi tạo các biến ref cho form chỉnh sửa
-const File = ref(null);
+// const File = ref(null);
 const Name_Edit = ref('');
 const Name_Order_Edit = ref('');
 const Total_Edit = ref(0);
@@ -503,7 +503,7 @@ const Date_Expired = ref('');
 const search = ref('');
 const page = ref(1);
 const itemsPerPage = ref(10);
-const isRunning = localStorage.getItem('isRunning');
+// const isRunning = localStorage.getItem('isRunning');
 
 // Khởi tạo các biến ref cho thông báo
 const MessageDialog = ref('');
@@ -811,10 +811,7 @@ function Error() {
 export default {
   components: {
     InputSearch,
-    InputFiles,
     InputField,
-    ButtonImportFile,
-    ButtonDownload,
     ButtonEye,
     SnackbarSuccess,
     SnackbarFailed,

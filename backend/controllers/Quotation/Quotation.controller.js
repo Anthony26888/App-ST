@@ -6,7 +6,23 @@ const {
   buildQuoteWorkbook,
   buildUnmappedWorkbook,
 } = require("../../utils/quotationExcel.js");
+const {
+  buildCustomerQuoteWorkbook,
+} = require("../../utils/customerQuoteExcel.js");
+const {
+  computeItemTotal,
+  computeTotals,
+  round100,
+} = require("../../utils/quotationTotals.js");
 const myLists = require("../../services/digikeyMyLists.service.js");
+const vietcombankExchangeRate = require("../../services/vietcombankExchangeRate.service.js");
+const {
+  computeComponentTotal,
+  getComponentPriceTotal,
+} = require("../../services/Quotation/componentPriceTotals.service.js");
+const {
+  suggestPadProcess,
+} = require("../../services/Quotation/aiPadProcess.service.js");
 
 const ALLOWED_STATUS = ["Nháp", "Đã gửi", "Chấp nhận", "Từ chối", "Hết hạn"];
 
@@ -30,8 +46,6 @@ const run = (sql, params = []) =>
 
 const nowIso = () => new Date().toISOString();
 
-const round100 = (value) => Math.round((Number(value) || 0) / 100) * 100;
-
 function parseJson(value, fallback) {
   if (value == null || value === "") return fallback;
   if (typeof value !== "string") return value;
@@ -45,47 +59,6 @@ function parseJson(value, fallback) {
 function toNumber(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
-}
-
-function computeItemTotal(item, boardQty) {
-  if (Number(item.dnp) === 1) return 0;
-  const qty = toNumber(item.quantity_per_board);
-  const price = toNumber(item.unit_price);
-  const pin = toNumber(item.pin_count);
-  const board = Math.max(1, toNumber(boardQty, 1));
-  switch (item.unit) {
-    case "pad": {
-      const pad = toNumber(item.pad_count);
-      return Math.round(qty * pad * board * price);
-    }
-    case "chan":
-    case "moi":
-      return Math.round(qty * pin * board * price);
-    case "board":
-      return Math.round(board * price);
-    case "fixed":
-      return Math.round(price);
-    case "con":
-    default:
-      return Math.round(qty * board * price);
-  }
-}
-
-function computeTotals(items, costLines, boardQty, discountValue, vatPercent) {
-  const itemSubtotal = (items || []).reduce(
-    (sum, item) => sum + computeItemTotal(item, boardQty),
-    0,
-  );
-  const feeSubtotal = (costLines || []).reduce(
-    (sum, fee) => sum + toNumber(fee.amount),
-    0,
-  );
-  const subtotal = itemSubtotal + feeSubtotal;
-  const discount = Math.min(Math.max(0, toNumber(discountValue)), subtotal);
-  const taxable = Math.max(0, subtotal - discount);
-  const vat = Math.max(0, toNumber(vatPercent));
-  const total = round100(taxable * (1 + vat / 100));
-  return { subtotal, discount, vat, total };
 }
 
 async function generateQuoteNo() {
@@ -123,40 +96,122 @@ async function writeAudit(entity, entityId, action, before, after, username) {
   }
 }
 
+function normalizePartMpn(value) {
+  return String(value || "").trim().toUpperCase().replace(/\s+/g, "");
+}
+
+function normalizePartProcess(value) {
+  const code = String(value || "").trim().toUpperCase();
+  return ["SMT", "HAND", "PICK"].includes(code) ? code : "";
+}
+
+function processToMountType(value, fallback = "") {
+  const code = normalizePartProcess(value);
+  if (!code) return fallback;
+  if (code === "HAND") return "Hàn tay";
+  if (code === "SMT") return "SMT";
+  return "Gắp tay";
+}
+
 async function learnParts(items, username) {
   for (const item of items || []) {
     if (Number(item.dnp) === 1) continue;
-    if (!item.mpn || !item.group_code) continue;
-    const confidence = toNumber(item.confidence);
-    const canLearn = Number(item.is_manual) === 1 || confidence >= 0.8;
-    if (!canLearn || toNumber(item.unit_price) <= 0) continue;
+
+    const isAi = Boolean(item.ai_source);
+    const isManual = Number(item.is_manual) === 1;
+    if (!(isAi || isManual)) continue;
+
+    const mpn = normalizePartMpn(item.mpn || item.raw_mpn);
+    if (!mpn) continue;
+
+    const processCode = normalizePartProcess(item.process_code);
+    const padCountValue = Number(item.pad_count);
+    const padCount =
+      Number.isFinite(padCountValue) && padCountValue > 0 ? padCountValue : null;
+    const hasPadMapping = padCount != null || Boolean(processCode);
+    if (!hasPadMapping) continue;
+
+    const mountType = processToMountType(processCode, item.mount_type || "");
 
     try {
       await run(
         `INSERT INTO PartMaster
-         (mpn, package, pin_count, pad_count, mount_type, price_group, scope, source,
-          created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'global', ?, ?, ?, ?)
+         (mpn, package, pin_count, pad_count, process_code, mount_type, price_group,
+          scope, source, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'global', ?, ?, ?, ?)
          ON CONFLICT(mpn) DO UPDATE SET
-           package = COALESCE(NULLIF(excluded.package, ''), PartMaster.package),
-           pin_count = COALESCE(excluded.pin_count, PartMaster.pin_count),
-           pad_count = COALESCE(excluded.pad_count, PartMaster.pad_count),
-           mount_type = COALESCE(NULLIF(excluded.mount_type, ''), PartMaster.mount_type),
-           price_group = COALESCE(NULLIF(excluded.price_group, ''), PartMaster.price_group),
+           package = CASE
+             WHEN PartMaster.source = 'manual' AND excluded.source = 'ai'
+               THEN PartMaster.package
+             ELSE COALESCE(NULLIF(excluded.package, ''), PartMaster.package)
+           END,
+           pin_count = CASE
+             WHEN PartMaster.source = 'manual' AND excluded.source = 'ai'
+               THEN PartMaster.pin_count
+             ELSE COALESCE(excluded.pin_count, PartMaster.pin_count)
+           END,
+           pad_count = CASE
+             WHEN PartMaster.source = 'manual' AND excluded.source = 'ai'
+               THEN PartMaster.pad_count
+             ELSE COALESCE(excluded.pad_count, PartMaster.pad_count)
+           END,
+           process_code = CASE
+             WHEN PartMaster.source = 'manual' AND excluded.source = 'ai'
+               THEN PartMaster.process_code
+             ELSE COALESCE(NULLIF(excluded.process_code, ''), PartMaster.process_code)
+           END,
+           mount_type = CASE
+             WHEN PartMaster.source = 'manual' AND excluded.source = 'ai'
+               THEN PartMaster.mount_type
+             ELSE COALESCE(NULLIF(excluded.mount_type, ''), PartMaster.mount_type)
+           END,
+           price_group = CASE
+             WHEN PartMaster.source = 'manual' AND excluded.source = 'ai'
+               THEN PartMaster.price_group
+             ELSE COALESCE(NULLIF(excluded.price_group, ''), PartMaster.price_group)
+           END,
+           source = CASE
+             WHEN PartMaster.source = 'manual' AND excluded.source = 'ai'
+               THEN PartMaster.source
+             ELSE excluded.source
+           END,
            updated_at = excluded.updated_at`,
         [
-          String(item.mpn).trim().toUpperCase().replace(/\s+/g, ""),
+          mpn,
           item.package || "",
           item.pin_count != null ? Number(item.pin_count) : null,
-          item.pad_count != null ? Number(item.pad_count) : null,
-          item.mount_type || "",
+          padCount,
+          processCode,
+          mountType,
           item.group_code || "",
-          Number(item.is_manual) === 1 ? "manual" : "auto",
+          isAi ? "ai" : "manual",
           username || "",
           nowIso(),
           nowIso(),
         ],
       );
+
+      const rawMpn = normalizePartMpn(item.raw_mpn);
+      if ((isAi || isManual) && rawMpn && rawMpn !== mpn) {
+        const aliasSource = isAi ? "ai" : "manual";
+        await run(
+          `INSERT INTO PartAliases
+           (raw_mpn, canonical_mpn, source, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(raw_mpn) DO UPDATE SET
+             canonical_mpn = CASE
+               WHEN PartAliases.source = 'manual' AND excluded.source = 'ai'
+                 THEN PartAliases.canonical_mpn
+               ELSE excluded.canonical_mpn
+             END,
+             source = CASE
+               WHEN PartAliases.source = 'manual' AND excluded.source = 'ai'
+                 THEN PartAliases.source
+               ELSE excluded.source
+             END`,
+          [rawMpn, mpn, aliasSource, username || "", nowIso()],
+        );
+      }
     } catch (error) {
       console.error("Learn PartMaster lỗi:", error.message);
     }
@@ -187,6 +242,44 @@ async function getQuoteBundle(id) {
       warnings: parseJson(item.warnings, []),
     })),
     cost_lines: costLines,
+  };
+}
+
+async function getSaleProfile(username) {
+  if (!username) return { sale_name: "", sale_phone: "", sale_email: "" };
+  const setting = await get(
+    `SELECT sale_name, sale_phone, sale_email
+     FROM QuotationSaleSettings WHERE username = ?`,
+    [username],
+  );
+  const user = await get(
+    `SELECT FullName, Email FROM Users WHERE Username = ?`,
+    [username],
+  );
+  return {
+    sale_name: String(setting?.sale_name || user?.FullName || username || "").trim(),
+    sale_phone: String(setting?.sale_phone || "").trim(),
+    sale_email: String(setting?.sale_email || user?.Email || "").trim(),
+  };
+}
+
+async function getQuoteExportBundle(id) {
+  const bundle = await getQuoteBundle(id);
+  if (!bundle) return null;
+  const componentImport = await get(
+    `SELECT * FROM QuotationComponentImports WHERE quotation_id = ?`,
+    [id],
+  );
+  const componentPrices = await all(
+    `SELECT * FROM QuotationComponentPrices WHERE quotation_id = ?`,
+    [id],
+  );
+  const saleProfile = await getSaleProfile(bundle.quote.created_by);
+  return {
+    ...bundle,
+    component_import: componentImport || null,
+    component_prices: componentPrices || [],
+    sale_profile: saleProfile,
   };
 }
 
@@ -257,22 +350,27 @@ async function cloneComponentPrices(oldQuotationId, newQuotationId) {
   }
 }
 
-async function insertItems(quotationId, items, boardQty) {
+async function insertItems(quotationId, items, boardQty, perBoard = true) {
   let lineNo = 1;
   for (const item of items || []) {
     await run(
       `INSERT INTO QuotationItems
-       (quotation_id, line_no, raw_mpn, mpn, description, designator,
-        quantity_per_board, package, mount_type, pin_count, pad_count,
-        pad_count_source, process_code, group_code, group_name,
+       (quotation_id, line_no, raw_mpn, mpn, mpn2, mpn3, manufacturer, manufacturer2, manufacturer3,
+        description, designator, quantity_per_board, package, mount_type, pin_count, pad_count,
+        pad_count_source, process_code, ai_source, group_code, group_name,
         unit, unit_price, line_total, match_method, confidence, needs_review,
         dnp, is_manual, note, warnings)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         quotationId,
         lineNo++,
         item.raw_mpn || "",
         item.mpn || "",
+        item.mpn2 || "",
+        item.mpn3 || "",
+        item.manufacturer || "",
+        item.manufacturer2 || "",
+        item.manufacturer3 || "",
         item.description || "",
         item.designator || "",
         toNumber(item.quantity_per_board),
@@ -282,11 +380,12 @@ async function insertItems(quotationId, items, boardQty) {
         item.pad_count != null && item.pad_count !== "" ? Number(item.pad_count) : null,
         item.pad_count_source || "",
         item.process_code || "",
+        item.ai_source || "",
         item.group_code || "",
         item.group_name || "",
         item.unit || "con",
         toNumber(item.unit_price),
-        computeItemTotal(item, boardQty),
+        computeItemTotal(item, boardQty, perBoard),
         item.match_method || "",
         toNumber(item.confidence),
         Number(item.needs_review) === 1 ? 1 : 0,
@@ -309,10 +408,45 @@ async function insertCostLines(quotationId, costLines) {
   }
 }
 
+function computeQuoteDisplayTotal(
+  quote,
+  items,
+  costLines,
+  componentTotalVnd = 0,
+) {
+  const nreExchangeRate = toNumber(quote.nre_exchange_rate);
+  if (!(nreExchangeRate > 0)) {
+    return Math.round(toNumber(quote.total));
+  }
+  const boardQty = Math.max(1, toNumber(quote.board_qty, 1));
+  const itemsSubtotal = (items || []).reduce(
+    (sum, item) => sum + (Number(item.line_total) || 0),
+    0,
+  );
+  const nreVnd =
+    Math.max(0, toNumber(quote.nre_cost_usd)) * nreExchangeRate;
+  const extraFee =
+    itemsSubtotal * (Math.max(0, toNumber(quote.extra_cost_percent)) / 100);
+  const pcbaTotal = itemsSubtotal + extraFee + nreVnd;
+  const pcbaPerBoard = pcbaTotal / boardQty;
+  const pcbCost = (costLines || []).reduce(
+    (sum, fee) => sum + toNumber(fee.amount),
+    0,
+  );
+  const unitPricePerBoard =
+    Math.max(0, toNumber(componentTotalVnd)) + pcbCost + pcbaPerBoard;
+  return Math.round(unitPricePerBoard * boardQty);
+}
+
 function sanitizeQuotePayload(body = {}) {
   return {
     customer_id: body.customer_id ? Number(body.customer_id) : null,
     customer_name: String(body.customer_name || "").trim(),
+    customer_address: String(body.customer_address || "").trim(),
+    contact_name: String(body.contact_name || "").trim(),
+    contact_title: String(body.contact_title || "").trim(),
+    contact_phone: String(body.contact_phone || "").trim(),
+    contact_email: String(body.contact_email || "").trim(),
     project_name: String(body.project_name || "").trim(),
     price_book_id: body.price_book_id ? Number(body.price_book_id) : null,
     currency: String(body.currency || "VND").trim() || "VND",
@@ -322,6 +456,12 @@ function sanitizeQuotePayload(body = {}) {
     lead_time: String(body.lead_time || "").trim(),
     discount_value: Math.max(0, toNumber(body.discount_value)),
     vat_percent: Math.max(0, toNumber(body.vat_percent)),
+    nre_cost_usd:
+      body.nre_cost_usd == null
+        ? 480
+        : Math.max(0, toNumber(body.nre_cost_usd)),
+    nre_exchange_rate: Math.max(0, toNumber(body.nre_exchange_rate)),
+    extra_cost_percent: Math.max(0, toNumber(body.extra_cost_percent)),
     note: String(body.note || "").trim(),
     created_by: String(body.created_by || "").trim(),
     items: Array.isArray(body.items) ? body.items : [],
@@ -336,9 +476,101 @@ module.exports = (io) => ({
   async customers(req, res) {
     try {
       const rows = await all(
-        `SELECT id, CustomerName AS name FROM Customers ORDER BY CustomerName COLLATE NOCASE ASC`,
+        `WITH names AS (
+           SELECT TRIM(CustomerName) AS name
+           FROM Customers
+           WHERE TRIM(COALESCE(CustomerName, '')) <> ''
+           UNION
+           SELECT DISTINCT TRIM(customer_name) AS name
+           FROM Quotations
+           WHERE TRIM(COALESCE(customer_name, '')) <> ''
+         )
+         SELECT
+           n.name,
+           c.id,
+           COALESCE((
+             SELECT q.customer_address
+             FROM Quotations q
+             WHERE TRIM(COALESCE(q.customer_name, '')) = n.name
+               AND TRIM(COALESCE(q.customer_address, '')) <> ''
+             ORDER BY q.id DESC
+             LIMIT 1
+           ), '') AS customer_address,
+           COALESCE((
+             SELECT q.contact_name
+             FROM Quotations q
+             WHERE TRIM(COALESCE(q.customer_name, '')) = n.name
+               AND TRIM(COALESCE(q.contact_name, '')) <> ''
+             ORDER BY q.id DESC
+             LIMIT 1
+           ), '') AS contact_name,
+           COALESCE((
+             SELECT q.contact_title
+             FROM Quotations q
+             WHERE TRIM(COALESCE(q.customer_name, '')) = n.name
+               AND TRIM(COALESCE(q.contact_title, '')) <> ''
+             ORDER BY q.id DESC
+             LIMIT 1
+           ), '') AS contact_title,
+           COALESCE((
+             SELECT q.contact_phone
+             FROM Quotations q
+             WHERE TRIM(COALESCE(q.customer_name, '')) = n.name
+               AND TRIM(COALESCE(q.contact_phone, '')) <> ''
+             ORDER BY q.id DESC
+             LIMIT 1
+           ), '') AS contact_phone,
+           COALESCE((
+             SELECT q.contact_email
+             FROM Quotations q
+             WHERE TRIM(COALESCE(q.customer_name, '')) = n.name
+               AND TRIM(COALESCE(q.contact_email, '')) <> ''
+             ORDER BY q.id DESC
+             LIMIT 1
+           ), '') AS contact_email
+         FROM names n
+         LEFT JOIN Customers c ON TRIM(COALESCE(c.CustomerName, '')) = n.name
+         ORDER BY n.name COLLATE NOCASE ASC`,
       );
       res.json(rows);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  // ==========================================================
+  // Sale settings
+  // ==========================================================
+  async getSaleSettings(req, res) {
+    try {
+      const caller = getCaller(req) || {};
+      const username = caller.username || String(req.headers["x-username"] || "").trim();
+      if (!username) return res.status(400).json({ error: "Thiếu tài khoản đăng nhập" });
+      res.json(await getSaleProfile(username));
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async updateSaleSettings(req, res) {
+    try {
+      const caller = getCaller(req) || {};
+      const username = caller.username || String(req.headers["x-username"] || "").trim();
+      if (!username) return res.status(400).json({ error: "Thiếu tài khoản đăng nhập" });
+      const saleName = String(req.body?.sale_name || "").trim();
+      const salePhone = String(req.body?.sale_phone || "").trim();
+      const saleEmail = String(req.body?.sale_email || "").trim();
+      await run(
+        `INSERT INTO QuotationSaleSettings (username, sale_name, sale_phone, sale_email, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(username) DO UPDATE SET
+           sale_name = excluded.sale_name,
+           sale_phone = excluded.sale_phone,
+           sale_email = excluded.sale_email,
+           updated_at = excluded.updated_at`,
+        [username, saleName, salePhone, saleEmail, nowIso()],
+      );
+      res.json(await getSaleProfile(username));
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
@@ -757,6 +989,72 @@ module.exports = (io) => ({
     }
   },
 
+  async learnedParts(req, res) {
+    try {
+      const search = String(req.query.search || "").trim();
+      const params = [];
+      let where = `WHERE source IN ('ai', 'manual')
+        AND (pad_count IS NOT NULL OR TRIM(COALESCE(process_code, '')) <> '')`;
+      if (search) {
+        where += " AND (mpn LIKE ? OR package LIKE ?)";
+        params.push(`%${search}%`, `%${search}%`);
+      }
+      const rows = await all(
+        `SELECT id, mpn, package, pin_count, pad_count, process_code, mount_type,
+                source, updated_at
+         FROM PartMaster
+         ${where}
+         ORDER BY updated_at DESC, mpn ASC
+         LIMIT 500`,
+        params,
+      );
+      res.json(rows);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async updateLearnedPart(req, res) {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: "ID MPN không hợp lệ" });
+      }
+
+      const old = await get(`SELECT * FROM PartMaster WHERE id = ?`, [id]);
+      if (!old) return res.status(404).json({ error: "Không tìm thấy MPN đã học" });
+
+      const rawPad = req.body?.pad_count;
+      const padValue = rawPad === "" || rawPad == null ? null : Number(rawPad);
+      const padCount =
+        Number.isFinite(padValue) && padValue > 0 ? Math.round(padValue) : null;
+      const processCode = normalizePartProcess(req.body?.process_code);
+      if (padCount == null && !processCode) {
+        return res.status(400).json({ error: "Cần nhập số pad hoặc quy trình" });
+      }
+
+      const mountType = processToMountType(processCode);
+      await run(
+        `UPDATE PartMaster
+         SET pad_count = ?, process_code = ?, mount_type = ?,
+             source = 'manual', updated_at = ?
+         WHERE id = ?`,
+        [padCount, processCode, mountType, nowIso(), id],
+      );
+      await writeAudit(
+        "PartMaster",
+        id,
+        "update",
+        old,
+        { pad_count: padCount, process_code: processCode },
+        req.body?.created_by,
+      );
+      res.json({ message: "Đã cập nhật MPN đã học" });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
   // ==========================================================
   // Resolve BOM -> price
   // ==========================================================
@@ -779,6 +1077,23 @@ module.exports = (io) => ({
   },
 
   // ==========================================================
+  // AI pad / process suggestions
+  // ==========================================================
+  async aiPadProcess(req, res) {
+    try {
+      const items = Array.isArray(req.body?.items) ? req.body.items : [];
+      if (!items.length) {
+        return res.status(400).json({ error: "Không có dòng BOM nào để AI xử lý" });
+      }
+      const result = await suggestPadProcess({ items });
+      res.json(result);
+    } catch (error) {
+      console.error("AI pad/process lỗi:", error);
+      res.status(error.statusCode || 500).json({ error: error.message });
+    }
+  },
+
+  // ==========================================================
   // Quotations
   // ==========================================================
   async listQuotes(req, res) {
@@ -789,7 +1104,42 @@ module.exports = (io) => ({
          FROM Quotations q
          ORDER BY q.id DESC`,
       );
-      res.json(rows);
+      const [items, costLines, imports, prices] = await Promise.all([
+        all(`SELECT * FROM QuotationItems ORDER BY quotation_id, line_no, id`),
+        all(`SELECT * FROM QuotationCostLines ORDER BY quotation_id, id`),
+        all(`SELECT * FROM QuotationComponentImports`),
+        all(`SELECT * FROM QuotationComponentPrices`),
+      ]);
+      const groupByQuote = (list) => {
+        const map = new Map();
+        for (const row of list || []) {
+          const id = Number(row.quotation_id);
+          if (!map.has(id)) map.set(id, []);
+          map.get(id).push(row);
+        }
+        return map;
+      };
+      const itemMap = groupByQuote(items);
+      const costLineMap = groupByQuote(costLines);
+      const importMap = groupByQuote(imports);
+      const priceMap = groupByQuote(prices);
+      const result = rows.map((quote) => {
+        const id = Number(quote.id);
+        const componentTotal = computeComponentTotal(
+          priceMap.get(id) || [],
+          importMap.get(id)?.[0] || null,
+        );
+        return {
+          ...quote,
+          display_total: computeQuoteDisplayTotal(
+            quote,
+            itemMap.get(id) || [],
+            costLineMap.get(id) || [],
+            componentTotal.total_vnd,
+          ),
+        };
+      });
+      res.json(result);
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
@@ -803,7 +1153,14 @@ module.exports = (io) => ({
         `SELECT * FROM AuditLogs WHERE entity = 'Quotation' AND entity_id = ? ORDER BY id DESC`,
         [req.params.id],
       );
-      res.json({ ...bundle, audit });
+      const componentTotal = await getComponentPriceTotal(req.params.id);
+      res.json({
+        ...bundle,
+        audit,
+        component_price_total_usd: componentTotal.total_usd,
+        component_price_exchange_rate: componentTotal.exchange_rate,
+        component_price_total_vnd: componentTotal.total_vnd,
+      });
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
@@ -823,6 +1180,11 @@ module.exports = (io) => ({
         ? await get(`SELECT * FROM PriceBooks WHERE id = ?`, [payload.price_book_id])
         : await get(`SELECT * FROM PriceBooks ORDER BY is_default DESC, id ASC LIMIT 1`);
       if (!book) return res.status(400).json({ error: "Chưa có bảng giá mẫu" });
+      if (payload.nre_cost_usd > 0 && payload.nre_exchange_rate <= 0) {
+        return res.status(400).json({
+          error: "Chưa có tỷ giá Vietcombank để quy đổi NRE Cost.",
+        });
+      }
 
       const totals = computeTotals(
         payload.items,
@@ -830,6 +1192,9 @@ module.exports = (io) => ({
         payload.board_qty,
         payload.discount_value,
         payload.vat_percent,
+        payload.nre_cost_usd,
+        payload.nre_exchange_rate,
+        payload.extra_cost_percent,
       );
       const timestamp = nowIso();
 
@@ -840,15 +1205,22 @@ module.exports = (io) => ({
         quoteNo = await generateQuoteNo();
         const result = await run(
           `INSERT INTO Quotations
-           (quote_no, customer_id, customer_name, project_name, status,
+           (quote_no, customer_id, customer_name, customer_address, contact_name,
+            contact_title, contact_phone, contact_email, project_name, status,
             price_book_id, price_book_version, pricing_mode, currency, board_qty,
             valid_until, payment_terms, lead_time, subtotal, discount_value,
-            vat_percent, total, note, created_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'Nháp', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            vat_percent, nre_cost_usd, nre_exchange_rate, extra_cost_percent,
+            total, note, created_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Nháp', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             quoteNo,
             payload.customer_id,
             payload.customer_name,
+            payload.customer_address,
+            payload.contact_name,
+            payload.contact_title,
+            payload.contact_phone,
+            payload.contact_email,
             payload.project_name,
             book.id,
             book.version || 1,
@@ -861,6 +1233,9 @@ module.exports = (io) => ({
             totals.subtotal,
             totals.discount,
             totals.vat,
+            payload.nre_cost_usd,
+            payload.nre_exchange_rate,
+            payload.extra_cost_percent,
             totals.total,
             payload.note,
             payload.created_by,
@@ -870,7 +1245,12 @@ module.exports = (io) => ({
         );
         quotationId = result.lastID;
 
-        await insertItems(quotationId, payload.items, payload.board_qty);
+        await insertItems(
+          quotationId,
+          payload.items,
+          payload.board_qty,
+          payload.nre_exchange_rate > 0,
+        );
         await insertCostLines(quotationId, payload.cost_lines);
         await run("COMMIT");
       } catch (error) {
@@ -910,28 +1290,46 @@ module.exports = (io) => ({
       const book = payload.price_book_id
         ? await get(`SELECT * FROM PriceBooks WHERE id = ?`, [payload.price_book_id])
         : { id: old.quote.price_book_id, version: old.quote.price_book_version };
+      if (payload.nre_cost_usd > 0 && payload.nre_exchange_rate <= 0) {
+        return res.status(400).json({
+          error: "Chưa có tỷ giá Vietcombank để quy đổi NRE Cost.",
+        });
+      }
 
+      const componentTotal = await getComponentPriceTotal(id);
       const totals = computeTotals(
         payload.items,
         payload.cost_lines,
         payload.board_qty,
         payload.discount_value,
         payload.vat_percent,
+        payload.nre_cost_usd,
+        payload.nre_exchange_rate,
+        payload.extra_cost_percent,
+        componentTotal.total_vnd,
       );
 
       await run("BEGIN");
       try {
         await run(
           `UPDATE Quotations SET
-            customer_id = ?, customer_name = ?, project_name = ?,
+            customer_id = ?, customer_name = ?, customer_address = ?,
+            contact_name = ?, contact_title = ?, contact_phone = ?,
+            contact_email = ?, project_name = ?,
             price_book_id = ?, price_book_version = ?, pricing_mode = ?,
             currency = ?, board_qty = ?, valid_until = ?, payment_terms = ?,
             lead_time = ?, subtotal = ?, discount_value = ?, vat_percent = ?,
+            nre_cost_usd = ?, nre_exchange_rate = ?, extra_cost_percent = ?,
             total = ?, note = ?, updated_at = ?
            WHERE id = ?`,
           [
             payload.customer_id,
             payload.customer_name,
+            payload.customer_address,
+            payload.contact_name,
+            payload.contact_title,
+            payload.contact_phone,
+            payload.contact_email,
             payload.project_name,
             book.id,
             book.version || 1,
@@ -944,6 +1342,9 @@ module.exports = (io) => ({
             totals.subtotal,
             totals.discount,
             totals.vat,
+            payload.nre_cost_usd,
+            payload.nre_exchange_rate,
+            payload.extra_cost_percent,
             totals.total,
             payload.note,
             nowIso(),
@@ -952,7 +1353,12 @@ module.exports = (io) => ({
         );
         await run(`DELETE FROM QuotationItems WHERE quotation_id = ?`, [id]);
         await run(`DELETE FROM QuotationCostLines WHERE quotation_id = ?`, [id]);
-        await insertItems(Number(id), payload.items, payload.board_qty);
+        await insertItems(
+          Number(id),
+          payload.items,
+          payload.board_qty,
+          payload.nre_exchange_rate > 0,
+        );
         await insertCostLines(Number(id), payload.cost_lines);
         await run("COMMIT");
       } catch (error) {
@@ -972,6 +1378,163 @@ module.exports = (io) => ({
     } catch (error) {
       console.error("Cập nhật báo giá lỗi:", error);
       res.status(500).json({ error: error.message });
+    }
+  },
+
+  async updateQuoteInfo(req, res) {
+    try {
+      const { id } = req.params;
+      const bundle = await getQuoteBundle(id);
+      if (!bundle) return res.status(404).json({ error: "Không tìm thấy báo giá" });
+      const old = bundle.quote;
+      if (old.status === "Chấp nhận" || old.status === "Từ chối") {
+        return res.status(400).json({ error: "Báo giá đã chốt, không thể sửa" });
+      }
+
+      const body = req.body || {};
+      const pick = (key, fallback = "") =>
+        body[key] === undefined ? String(fallback || "").trim() : String(body[key] || "").trim();
+      const customerName = String(old.customer_name || "").trim();
+      const customerAddress = pick("customer_address", old.customer_address);
+      const contactName = pick("contact_name", old.contact_name);
+      const contactTitle = pick("contact_title", old.contact_title);
+      const contactPhone = pick("contact_phone", old.contact_phone);
+      const contactEmail = pick("contact_email", old.contact_email);
+      const projectName = pick("project_name", old.project_name);
+      const boardQty = Math.max(1, Math.round(toNumber(body.board_qty, old.board_qty)));
+      const validUntil = formatDateLocal(
+        body.valid_until === undefined ? old.valid_until : body.valid_until,
+      );
+      const paymentTerms = pick("payment_terms", old.payment_terms);
+      const leadTime = pick("lead_time", old.lead_time);
+      const note = pick("note", old.note);
+      const componentTotal = await getComponentPriceTotal(id);
+      const totals = computeTotals(
+        bundle.items,
+        bundle.cost_lines,
+        boardQty,
+        old.discount_value,
+        old.vat_percent,
+        old.nre_cost_usd,
+        old.nre_exchange_rate,
+        old.extra_cost_percent,
+        componentTotal.total_vnd,
+      );
+      const timestamp = nowIso();
+      let updatedQuotes = 0;
+
+      await run("BEGIN IMMEDIATE");
+      try {
+        if (customerName) {
+          const cascade = await run(
+            `UPDATE Quotations SET
+              customer_address = ?, contact_name = ?, contact_title = ?,
+              contact_phone = ?, contact_email = ?, updated_at = ?
+             WHERE TRIM(COALESCE(customer_name, '')) = ?`,
+            [
+              customerAddress,
+              contactName,
+              contactTitle,
+              contactPhone,
+              contactEmail,
+              timestamp,
+              customerName,
+            ],
+          );
+          updatedQuotes = Number(cascade.changes || 0);
+        }
+
+        await run(
+          `UPDATE Quotations SET
+            project_name = ?, board_qty = ?, valid_until = ?, payment_terms = ?,
+            lead_time = ?, subtotal = ?, total = ?, note = ?, updated_at = ?
+           WHERE id = ?`,
+          [
+            projectName,
+            boardQty,
+            validUntil,
+            paymentTerms,
+            leadTime,
+            totals.subtotal,
+            totals.total,
+            note,
+            timestamp,
+            id,
+          ],
+        );
+
+        for (const item of bundle.items) {
+          if (!item.id) continue;
+          await run(
+            `UPDATE QuotationItems SET line_total = ? WHERE id = ?`,
+            [
+              computeItemTotal(
+                item,
+                boardQty,
+                toNumber(old.nre_exchange_rate) > 0,
+              ),
+              item.id,
+            ],
+          );
+        }
+
+        await run("COMMIT");
+      } catch (error) {
+        await run("ROLLBACK");
+        throw error;
+      }
+
+      const username =
+        getCaller(req)?.username || String(req.headers["x-username"] || "").trim();
+      await writeAudit(
+        "Quotation",
+        Number(id),
+        "update_info",
+        old,
+        {
+          customer_name: customerName,
+          customer_address: customerAddress,
+          contact_name: contactName,
+          contact_title: contactTitle,
+          contact_phone: contactPhone,
+          contact_email: contactEmail,
+          project_name: projectName,
+          board_qty: boardQty,
+          valid_until: validUntil,
+          payment_terms: paymentTerms,
+          lead_time: leadTime,
+          note,
+          subtotal: totals.subtotal,
+          total: totals.total,
+          updated_quotes: updatedQuotes,
+        },
+        username,
+      );
+
+      if (io) io.emit("QuotationUpdate");
+      res.json({
+        message: "Đã cập nhật thông tin báo giá",
+        updated_quotes: updatedQuotes,
+        subtotal: totals.subtotal,
+        total: totals.total,
+      });
+    } catch (error) {
+      console.error("Cập nhật thông tin báo giá lỗi:", error);
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async getVietcombankRate(req, res) {
+    try {
+      const data = await vietcombankExchangeRate.getUsdSellRate({
+        force: String(req.query?.force || "") === "1",
+      });
+      res.json(data);
+    } catch (error) {
+      console.error("Lấy tỷ giá Vietcombank lỗi:", error.message);
+      res.status(502).json({
+        error: error.message || "Không lấy được tỷ giá Vietcombank",
+      });
     }
   },
 
@@ -1054,15 +1617,22 @@ module.exports = (io) => ({
       try {
         const result = await run(
           `INSERT INTO Quotations
-           (quote_no, customer_id, customer_name, project_name, status,
+           (quote_no, customer_id, customer_name, customer_address, contact_name,
+            contact_title, contact_phone, contact_email, project_name, status,
             price_book_id, price_book_version, pricing_mode, currency, board_qty,
             valid_until, payment_terms, lead_time, subtotal, discount_value,
-            vat_percent, total, note, created_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'Nháp', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            vat_percent, nre_cost_usd, nre_exchange_rate, extra_cost_percent,
+            total, note, created_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Nháp', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             quoteNo,
             old.customer_id,
             old.customer_name,
+            old.customer_address,
+            old.contact_name,
+            old.contact_title,
+            old.contact_phone,
+            old.contact_email,
             old.project_name,
             old.price_book_id,
             old.price_book_version,
@@ -1075,6 +1645,9 @@ module.exports = (io) => ({
             old.subtotal,
             old.discount_value,
             old.vat_percent,
+            old.nre_cost_usd,
+            old.nre_exchange_rate,
+            old.extra_cost_percent,
             old.total,
             old.note,
             old.created_by,
@@ -1091,9 +1664,28 @@ module.exports = (io) => ({
             warnings: Array.isArray(item.warnings) ? item.warnings : [],
           })),
           old.board_qty,
+          toNumber(old.nre_exchange_rate) > 0,
         );
         await insertCostLines(newId, bundle.cost_lines);
         await cloneComponentPrices(Number(id), newId);
+        const componentTotal = await getComponentPriceTotal(newId);
+        const totals = computeTotals(
+          bundle.items,
+          bundle.cost_lines,
+          old.board_qty,
+          old.discount_value,
+          old.vat_percent,
+          old.nre_cost_usd,
+          old.nre_exchange_rate,
+          old.extra_cost_percent,
+          componentTotal.total_vnd,
+        );
+        await run(
+          `UPDATE Quotations
+           SET subtotal = ?, discount_value = ?, vat_percent = ?, total = ?
+           WHERE id = ?`,
+          [totals.subtotal, totals.discount, totals.vat, totals.total, newId],
+        );
         await run("COMMIT");
       } catch (error) {
         await run("ROLLBACK");
@@ -1122,13 +1714,9 @@ module.exports = (io) => ({
 
   async exportQuote(req, res) {
     try {
-      const bundle = await getQuoteBundle(req.params.id);
+      const bundle = await getQuoteExportBundle(req.params.id);
       if (!bundle) return res.status(404).json({ error: "Không tìm thấy báo giá" });
-      const buffer = await buildQuoteWorkbook(
-        bundle.quote,
-        bundle.items,
-        bundle.cost_lines,
-      );
+      const buffer = await buildCustomerQuoteWorkbook([bundle]);
       const filename = `BaoGia_${String(bundle.quote.quote_no || bundle.quote.id).replace(/[^\w-]/g, "_")}.xlsx`;
       res.setHeader(
         "Content-Type",
@@ -1138,6 +1726,42 @@ module.exports = (io) => ({
       res.send(buffer);
     } catch (error) {
       console.error("Export báo giá lỗi:", error);
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async exportConsolidatedQuotes(req, res) {
+    try {
+      const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter((n) => n > 0) : [];
+      if (!ids.length) return res.status(400).json({ error: "Chưa chọn báo giá nào" });
+      if (ids.length > 50) return res.status(400).json({ error: "Tối đa 50 báo giá mỗi lần xuất" });
+
+      const bundles = [];
+      let firstCustomer = null;
+      for (const id of ids) {
+        const bundle = await getQuoteExportBundle(id);
+        if (!bundle) continue;
+        if (firstCustomer === null) {
+          firstCustomer = bundle.quote.customer_name || "";
+        } else if ((bundle.quote.customer_name || "") !== firstCustomer) {
+          return res.status(400).json({ error: "Các báo giá phải cùng khách hàng để gộp xuất" });
+        }
+        bundles.push(bundle);
+      }
+      if (!bundles.length) return res.status(404).json({ error: "Không tìm thấy báo giá nào" });
+
+      const buffer = await buildCustomerQuoteWorkbook(bundles);
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+      const filename = `BaoGia_TongHop_${dateStr}.xlsx`;
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.send(buffer);
+    } catch (error) {
+      console.error("Export gộp báo giá lỗi:", error);
       res.status(500).json({ error: error.message });
     }
   },

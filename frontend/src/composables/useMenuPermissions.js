@@ -72,6 +72,13 @@ export const NAV_MENU_ITEMS = [
   },
   {
     group: 'Sản xuất',
+    icon: 'mdi-calendar-clock-outline',
+    title: 'Kế hoạch sản xuất',
+    value: 'ProductionPlanning',
+    to: '/Ke-hoach-san-xuat',
+  },
+  {
+    group: 'Sản xuất',
     icon: 'mdi-factory',
     title: 'Sản xuất',
     value: 'Manufacture',

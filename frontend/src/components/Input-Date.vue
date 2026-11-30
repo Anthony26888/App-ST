@@ -13,6 +13,7 @@
         :variant="variant"
         :density="density"
         :disabled="disabled"
+        :hide-details="hideDetails"
         readonly
         clearable
         prepend-inner-icon="mdi-calendar"
@@ -44,6 +45,7 @@ const props = defineProps({
   max: String,
   variant: { type: String, default: "outlined" },
   density: { type: String, default: "default" },
+  hideDetails: Boolean,
   disabled: Boolean,
 });
 

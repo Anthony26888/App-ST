@@ -771,6 +771,7 @@ db.serialize(() => {
       package TEXT,
       pin_count INTEGER,
       pad_count INTEGER,
+      process_code TEXT,
       mount_type TEXT,
       price_group TEXT,
       manufacturer TEXT,
@@ -799,6 +800,11 @@ db.serialize(() => {
       quote_no TEXT UNIQUE,
       customer_id INTEGER,
       customer_name TEXT,
+      customer_address TEXT,
+      contact_name TEXT,
+      contact_title TEXT,
+      contact_phone TEXT,
+      contact_email TEXT,
       project_name TEXT,
       status TEXT DEFAULT 'Nhap',
       price_book_id INTEGER,
@@ -812,6 +818,9 @@ db.serialize(() => {
       subtotal REAL DEFAULT 0,
       discount_value REAL DEFAULT 0,
       vat_percent REAL DEFAULT 0,
+      nre_cost_usd REAL DEFAULT 0,
+      nre_exchange_rate REAL DEFAULT 0,
+      extra_cost_percent REAL DEFAULT 0,
       total REAL DEFAULT 0,
       note TEXT,
       created_by TEXT,
@@ -838,6 +847,7 @@ db.serialize(() => {
       pad_count INTEGER,
       pad_count_source TEXT,
       process_code TEXT,
+      ai_source TEXT,
       group_code TEXT,
       group_name TEXT,
       unit TEXT,
@@ -938,6 +948,7 @@ db.serialize(() => {
       bom_hash TEXT,
       my_lists_calls INTEGER DEFAULT 0,
       product_info_calls INTEGER DEFAULT 0,
+      mouser_calls INTEGER DEFAULT 0,
       retry_count INTEGER DEFAULT 0,
       quota_remaining TEXT,
       started_at TEXT,
@@ -960,6 +971,7 @@ db.serialize(() => {
       description TEXT,
       digikey_pn TEXT,
       digikey_unique_id TEXT,
+      mouser_pn TEXT,
       quantity_requested REAL DEFAULT 0,
       quantity_purchased REAL DEFAULT 0,
       moq REAL DEFAULT 0,
@@ -1066,6 +1078,8 @@ db.serialize(() => {
     `ALTER TABLE QuotationComponentPrices ADD COLUMN reference_unit_price_usd REAL DEFAULT 0`,
     `ALTER TABLE QuotationComponentPrices ADD COLUMN reference_extended_price_usd REAL DEFAULT 0`,
     `ALTER TABLE QuotationComponentPrices ADD COLUMN reference_moq REAL DEFAULT 0`,
+    `ALTER TABLE QuotationComponentPrices ADD COLUMN mouser_pn TEXT`,
+    `ALTER TABLE QuotationComponentImports ADD COLUMN mouser_calls INTEGER DEFAULT 0`,
   ]) {
     db.run(sql, () => {});
   }
@@ -1108,6 +1122,7 @@ db.serialize(() => {
     () => {},
   );
   db.run(`ALTER TABLE PartMaster ADD COLUMN pad_count INTEGER`, () => {});
+  db.run(`ALTER TABLE PartMaster ADD COLUMN process_code TEXT`, () => {});
   db.run(
     `ALTER TABLE Quotations ADD COLUMN pricing_mode TEXT DEFAULT 'per_component'`,
     () => {},
@@ -1115,6 +1130,30 @@ db.serialize(() => {
   db.run(`ALTER TABLE QuotationItems ADD COLUMN pad_count INTEGER`, () => {});
   db.run(`ALTER TABLE QuotationItems ADD COLUMN pad_count_source TEXT`, () => {});
   db.run(`ALTER TABLE QuotationItems ADD COLUMN process_code TEXT`, () => {});
+  db.run(`ALTER TABLE QuotationItems ADD COLUMN ai_source TEXT`, () => {});
+  db.run(`ALTER TABLE QuotationItems ADD COLUMN manufacturer TEXT`, () => {});
+  db.run(`ALTER TABLE QuotationItems ADD COLUMN manufacturer2 TEXT`, () => {});
+  db.run(`ALTER TABLE QuotationItems ADD COLUMN manufacturer3 TEXT`, () => {});
+  db.run(`ALTER TABLE QuotationItems ADD COLUMN mpn2 TEXT`, () => {});
+  db.run(`ALTER TABLE QuotationItems ADD COLUMN mpn3 TEXT`, () => {});
+  db.run(`ALTER TABLE Quotations ADD COLUMN customer_address TEXT`, () => {});
+  db.run(`ALTER TABLE Quotations ADD COLUMN contact_name TEXT`, () => {});
+  db.run(`ALTER TABLE Quotations ADD COLUMN contact_title TEXT`, () => {});
+  db.run(`ALTER TABLE Quotations ADD COLUMN contact_phone TEXT`, () => {});
+  db.run(`ALTER TABLE Quotations ADD COLUMN contact_email TEXT`, () => {});
+  db.run(`ALTER TABLE Quotations ADD COLUMN nre_cost_usd REAL DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE Quotations ADD COLUMN nre_exchange_rate REAL DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE Quotations ADD COLUMN extra_cost_percent REAL DEFAULT 0`, () => {});
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS QuotationSaleSettings (
+      username TEXT PRIMARY KEY,
+      sale_name TEXT,
+      sale_phone TEXT,
+      sale_email TEXT,
+      updated_at TEXT
+    )
+  `);
 
   // Backfill lượt dùng theo gói hiện tại (giữ nguyên quyền lợi cũ)
   db.run(
@@ -2111,6 +2150,483 @@ async function migratePadStandardBook() {
     console.error("[DB] Migration pad price book lỗi:", error.message);
   }
 }
+
+db.serialize(() => {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_departments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT,
+      updated_at TEXT
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_processes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      description TEXT,
+      department_id INTEGER,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (department_id) REFERENCES production_departments(id) ON DELETE SET NULL
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_stations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      process_id INTEGER NOT NULL,
+      code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      sequence INTEGER DEFAULT 1,
+      standard_time_seconds REAL DEFAULT 0,
+      reference_actual_seconds REAL DEFAULT 0,
+      manual_time_seconds REAL DEFAULT 0,
+      machine_time_seconds REAL DEFAULT 0,
+      setup_time_seconds REAL DEFAULT 0,
+      batch_size INTEGER,
+      measurement_mode TEXT DEFAULT 'PER_PCS',
+      machine_id INTEGER,
+      parallel_capacity INTEGER DEFAULT 1,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (process_id) REFERENCES production_processes(id) ON DELETE CASCADE,
+      FOREIGN KEY (machine_id) REFERENCES Machine(MaThietBi) ON DELETE SET NULL,
+      UNIQUE (process_id, code)
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_plans (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_code TEXT NOT NULL UNIQUE,
+      order_id INTEGER,
+      order_code TEXT,
+      product_name TEXT,
+      customer_name TEXT,
+      order_name TEXT,
+      shift_name TEXT,
+      is_demo INTEGER DEFAULT 0,
+      order_quantity INTEGER DEFAULT 0,
+      period_type TEXT DEFAULT 'DAY',
+      production_date TEXT,
+      shift_id INTEGER,
+      target_quantity INTEGER DEFAULT 0,
+      basis_mode TEXT DEFAULT 'STANDARD',
+      gross_available_seconds REAL DEFAULT 0,
+      break_seconds REAL DEFAULT 0,
+      planned_nonproduction_seconds REAL DEFAULT 0,
+      net_available_seconds REAL DEFAULT 0,
+      efficiency_percent REAL DEFAULT 100,
+      takt_time_seconds REAL DEFAULT 0,
+      effective_takt_seconds REAL DEFAULT 0,
+      capacity_quantity REAL DEFAULT 0,
+      status TEXT DEFAULT 'Draft',
+      feasibility_status TEXT DEFAULT 'NO_DATA',
+      created_by TEXT,
+      approved_by TEXT,
+      approved_at TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (order_id) REFERENCES ProductDetails(id) ON DELETE SET NULL
+    )
+  `);
+
+  db.run(
+    `ALTER TABLE production_plans ADD COLUMN customer_name TEXT`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plans ADD COLUMN order_name TEXT`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plans ADD COLUMN shift_name TEXT`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plans ADD COLUMN is_demo INTEGER DEFAULT 0`,
+    () => {},
+  );
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_plan_departments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL,
+      department_id INTEGER NOT NULL,
+      available_manpower INTEGER DEFAULT 0,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
+      FOREIGN KEY (department_id) REFERENCES production_departments(id) ON DELETE CASCADE,
+      UNIQUE (plan_id, department_id)
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_plan_processes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL,
+      process_id INTEGER NOT NULL,
+      department_id INTEGER,
+      sequence INTEGER DEFAULT 1,
+      planned_quantity INTEGER DEFAULT 0,
+      planned_manpower INTEGER DEFAULT 0,
+      manual_manpower INTEGER,
+      actual_total_seconds_per_pcs REAL,
+      capacity_quantity REAL DEFAULT 0,
+      status TEXT DEFAULT 'NO_DATA',
+      notes TEXT,
+      standard_time_seconds REAL DEFAULT 0,
+      use_machine INTEGER DEFAULT 0,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
+      FOREIGN KEY (process_id) REFERENCES production_processes(id) ON DELETE RESTRICT,
+      FOREIGN KEY (department_id) REFERENCES production_departments(id) ON DELETE SET NULL
+    )
+  `);
+
+  db.run(
+    `ALTER TABLE production_plan_processes ADD COLUMN use_machine INTEGER DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_processes ADD COLUMN overtime_seconds REAL DEFAULT 0`,
+    () => {},
+  );
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_plan_stations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL,
+      plan_process_id INTEGER NOT NULL,
+      station_id INTEGER NOT NULL,
+      name TEXT,
+      sequence INTEGER DEFAULT 1,
+      standard_time_seconds REAL DEFAULT 0,
+      reference_actual_seconds REAL DEFAULT 0,
+      parallel_capacity INTEGER DEFAULT 1,
+      measurement_mode TEXT DEFAULT 'PER_PCS',
+      batch_size INTEGER,
+      planned_time_seconds REAL DEFAULT 0,
+      planned_quantity INTEGER DEFAULT 0,
+      required_manpower INTEGER DEFAULT 0,
+      planned_manpower INTEGER DEFAULT 0,
+      capacity_quantity REAL DEFAULT 0,
+      cycle_per_person_seconds REAL DEFAULT 0,
+      status TEXT DEFAULT 'NO_DATA',
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
+      FOREIGN KEY (plan_process_id) REFERENCES production_plan_processes(id) ON DELETE CASCADE,
+      FOREIGN KEY (station_id) REFERENCES production_stations(id) ON DELETE RESTRICT
+    )
+  `);
+
+  db.run(
+    `ALTER TABLE production_plan_stations ADD COLUMN parallel_capacity INTEGER DEFAULT 1`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_stations ADD COLUMN measurement_mode TEXT DEFAULT 'PER_PCS'`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_stations ADD COLUMN batch_size INTEGER`,
+    () => {},
+  );
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT,
+      is_encrypted INTEGER DEFAULT 0,
+      updated_by TEXT,
+      updated_at TEXT
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_shifts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      start_time TEXT,
+      end_time TEXT,
+      break_minutes INTEGER DEFAULT 0,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT,
+      updated_at TEXT
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_plan_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL,
+      version_number INTEGER NOT NULL,
+      snapshot_json TEXT NOT NULL,
+      change_summary TEXT,
+      created_by TEXT,
+      created_at TEXT,
+      FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
+      UNIQUE (plan_id, version_number)
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_plan_approvals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL,
+      version_id INTEGER,
+      action TEXT NOT NULL,
+      comment TEXT,
+      actor_id TEXT,
+      created_at TEXT,
+      FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
+      FOREIGN KEY (version_id) REFERENCES production_plan_versions(id) ON DELETE SET NULL
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_simulations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL,
+      base_version_id INTEGER,
+      scenario_name TEXT,
+      input_json TEXT,
+      result_json TEXT,
+      feasibility_status TEXT,
+      created_by TEXT,
+      created_at TEXT,
+      FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
+      FOREIGN KEY (base_version_id) REFERENCES production_plan_versions(id) ON DELETE SET NULL
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_actuals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL,
+      plan_station_id INTEGER,
+      employee_id TEXT,
+      machine_id INTEGER,
+      measurement_mode TEXT DEFAULT 'PER_PCS',
+      quantity_completed INTEGER DEFAULT 0,
+      processing_seconds REAL DEFAULT 0,
+      setup_seconds REAL DEFAULT 0,
+      downtime_seconds REAL DEFAULT 0,
+      defect_quantity INTEGER DEFAULT 0,
+      recorded_at TEXT,
+      recorded_by TEXT,
+      notes TEXT,
+      FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
+      FOREIGN KEY (plan_station_id) REFERENCES production_plan_stations(id) ON DELETE SET NULL,
+      FOREIGN KEY (machine_id) REFERENCES Machine(MaThietBi) ON DELETE SET NULL
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_downtime (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL,
+      plan_station_id INTEGER,
+      reason_code TEXT,
+      duration_seconds REAL DEFAULT 0,
+      quantity_affected INTEGER DEFAULT 0,
+      notes TEXT,
+      recorded_at TEXT,
+      recorded_by TEXT,
+      FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
+      FOREIGN KEY (plan_station_id) REFERENCES production_plan_stations(id) ON DELETE SET NULL
+    )
+  `);
+
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_production_plans_date ON production_plans(production_date)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_production_plans_status ON production_plans(status)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_production_plans_order ON production_plans(order_id)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_production_plans_customer ON production_plans(customer_name)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_processes_plan ON production_plan_processes(plan_id)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_stations_plan ON production_plan_stations(plan_id)`,
+  );
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_plan_allocations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL,
+      plan_station_id INTEGER NOT NULL,
+      employee_id TEXT NOT NULL,
+      employee_name TEXT,
+      note TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
+      FOREIGN KEY (plan_station_id) REFERENCES production_plan_stations(id) ON DELETE CASCADE
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_job_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      keywords TEXT,
+      description TEXT,
+      department_id INTEGER,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT,
+      updated_at TEXT
+    )
+  `);
+
+  db.run(
+    `ALTER TABLE production_job_items ADD COLUMN department_id INTEGER`,
+    () => {},
+  );
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_employees (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      department_id INTEGER,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT,
+      updated_at TEXT
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_employee_jobs (
+      employee_id INTEGER NOT NULL,
+      job_id INTEGER NOT NULL,
+      PRIMARY KEY (employee_id, job_id),
+      FOREIGN KEY (employee_id) REFERENCES production_employees(id) ON DELETE CASCADE,
+      FOREIGN KEY (job_id) REFERENCES production_job_items(id) ON DELETE CASCADE
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_plan_ai_staffing (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_id INTEGER NOT NULL UNIQUE,
+      analysis_json TEXT NOT NULL,
+      rows_json TEXT NOT NULL,
+      created_by TEXT,
+      updated_by TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE
+    )
+  `);
+
+  db.run(
+    `ALTER TABLE production_plan_stations ADD COLUMN is_derived INTEGER DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_stations ADD COLUMN derived_from_station_id INTEGER`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_stations ADD COLUMN name TEXT`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_processes ADD COLUMN standard_time_seconds REAL DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_allocations ADD COLUMN employee_master_id INTEGER`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_allocations ADD COLUMN source TEXT DEFAULT 'manual'`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_allocations ADD COLUMN is_dual INTEGER DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_allocations ADD COLUMN cross_department INTEGER DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_allocations ADD COLUMN manual_edited INTEGER DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_allocations ADD COLUMN mapping_reason TEXT`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_allocations ADD COLUMN mapping_confidence REAL`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_allocations ADD COLUMN mapping_source TEXT`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_allocations ADD COLUMN mapping_warning TEXT`,
+    () => {},
+  );
+
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_stations_process ON production_plan_stations(plan_process_id)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_versions_plan ON production_plan_versions(plan_id, version_number)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_approvals_plan ON production_plan_approvals(plan_id, created_at)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_simulations_plan ON production_simulations(plan_id, created_at)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_actuals_plan ON production_actuals(plan_id, recorded_at)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_downtime_plan ON production_downtime(plan_id, recorded_at)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_ai_staffing_plan ON production_plan_ai_staffing(plan_id)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_allocations_plan ON production_plan_allocations(plan_id)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_allocations_station ON production_plan_allocations(plan_station_id)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_employees_dept ON production_employees(department_id)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_employee_jobs_job ON production_employee_jobs(job_id)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_job_items_department ON production_job_items(department_id)`,
+  );
+});
 
 seedDefaultPriceBook();
 patchDefaultPriceBook();

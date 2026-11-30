@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-ssr
+coverage
+test-results
+playwright-report
+blob-report
+playwright/.cache
+e2e/.auth.json
+e2e/.auth-headers.json
+*.local
+.DS_Store

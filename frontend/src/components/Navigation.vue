@@ -97,36 +97,36 @@
 </template>
 
 <script setup>
-import { jwtDecode } from "jwt-decode";
-import { ref, watch, computed } from "vue";
-import { useRouter } from "vue-router";
-import axios from "axios";
-import Loading from "@/components/Loading.vue";
-import SnackbarFailed from "@/components/Snackbar-Failed.vue";
-import { onMounted } from "vue";
+import { jwtDecode } from 'jwt-decode';
+import { ref, computed } from 'vue';
+import { useRouter } from 'vue-router';
+import axios from 'axios';
+import Loading from '@/components/Loading.vue';
+import SnackbarFailed from '@/components/Snackbar-Failed.vue';
+import { onMounted } from 'vue';
 import {
   NAV_MENU_ITEMS,
   NAV_SECTION_ORDER,
   getNavVisibleSections,
   fetchUserLevel,
-} from "@/composables/useMenuPermissions.js";
-import { useNotification } from "@/composables/Project/useNotification.js";
+} from '@/composables/useMenuPermissions.js';
+import { useNotification } from '@/composables/Project/useNotification.js';
 
 // Badge đếm lịch giao chưa đọc trên menu Dự án
 const { unreadCount } = useNotification();
-const navBadge = (value) => (value === "Project" ? unreadCount.value || 0 : 0);
+const navBadge = (value) => (value === 'Project' ? unreadCount.value || 0 : 0);
 
 // temporary=true: mobile drawer (điều khiển từ ngoài qua v-model:open)
 const props = defineProps({
   temporary: { type: Boolean, default: false },
   open: { type: Boolean, default: true },
 });
-const emit = defineEmits(["update:open"]);
+const emit = defineEmits(['update:open']);
 
 // Thu gọn drawer (desktop): nhớ lựa chọn, mobile luôn mở rộng
 const collapsed = ref(false);
 try {
-  collapsed.value = localStorage.getItem("nav-collapsed") === "1";
+  collapsed.value = localStorage.getItem('nav-collapsed') === '1';
 } catch {
   /* bỏ qua */
 }
@@ -134,30 +134,29 @@ const isMini = computed(() => !props.temporary && collapsed.value);
 const toggleCollapse = () => {
   collapsed.value = !collapsed.value;
   try {
-    localStorage.setItem("nav-collapsed", collapsed.value ? "1" : "0");
+    localStorage.setItem('nav-collapsed', collapsed.value ? '1' : '0');
   } catch {
     /* bỏ qua */
   }
 };
 const drawerOpen = computed({
   get: () => (props.temporary ? props.open : true),
-  set: (v) => emit("update:open", v),
+  set: (v) => emit('update:open', v),
 });
 
 const Url = import.meta.env.VITE_API_URL;
 const router = useRouter();
 const UserInfo = ref(null);
-const LevelUser = ref("");
+const LevelUser = ref('');
 
-const Date_Expired = ref("");
+const Date_Expired = ref('');
 
 // Dialog
 const DialogLoading = ref(false);
 const DialogFailed = ref(false);
 
-
 onMounted(() => {
-  const token = localStorage.getItem("token");
+  const token = localStorage.getItem('token');
 
   if (token) {
     const decoded = jwtDecode(token);
@@ -166,24 +165,24 @@ onMounted(() => {
 
     // KIỂM TRA: Nếu thời gian hiện tại lớn hơn thời gian hết hạn
     if (currentTime >= expirationTime) {
-      console.log("Token đã hết hạn sử dụng!");
-      localStorage.removeItem("token");
-      localStorage.removeItem("SessionId");
-      localStorage.removeItem("Username");
+      console.log('Token đã hết hạn sử dụng!');
+      localStorage.removeItem('token');
+      localStorage.removeItem('SessionId');
+      localStorage.removeItem('Username');
       DialogFailed.value = true;
-      router.push("/");
+      router.push('/');
       return; // Dừng code tại đây, không chạy tiếp các hàm dưới
     }
 
     // Nếu còn hạn thì xử lý tiếp như bình thường
     UserInfo.value = decoded.Username;
-    localStorage.setItem("Username", UserInfo.value);
+    localStorage.setItem('Username', UserInfo.value);
     Date_Expired.value = new Date(expirationTime);
     FetchUser();
   } else {
-    console.log("Không tìm thấy token!");
+    console.log('Không tìm thấy token!');
     DialogFailed.value = true;
-    router.push("/");
+    router.push('/');
   }
 });
 
@@ -193,13 +192,13 @@ const LogOut = () => {
   } catch (e) {
     console.error(e);
   }
-  localStorage.removeItem("token");
-  localStorage.removeItem("SessionId");
-  localStorage.removeItem("CustomersID");
-  localStorage.removeItem("PO");
-  localStorage.removeItem("Customers");
-  localStorage.removeItem("LevelUser");
-  router.push("/");
+  localStorage.removeItem('token');
+  localStorage.removeItem('SessionId');
+  localStorage.removeItem('CustomersID');
+  localStorage.removeItem('PO');
+  localStorage.removeItem('Customers');
+  localStorage.removeItem('LevelUser');
+  router.push('/');
 };
 
 const visibleSections = ref(new Set());
@@ -208,17 +207,16 @@ const FetchUser = async () => {
   if (UserInfo.value) {
     try {
       LevelUser.value = await fetchUserLevel();
-      localStorage.setItem("LevelUser", LevelUser.value);
+      localStorage.setItem('LevelUser', LevelUser.value);
       visibleSections.value = getNavVisibleSections(LevelUser.value);
-
     } catch (error) {
-      console.error("Error fetching user data:", error);
+      console.error('Error fetching user data:', error);
       DialogFailed.value = true;
-      router.push("/");
+      router.push('/');
     }
   } else {
     DialogFailed.value = true;
-    router.push("/");
+    router.push('/');
   }
 };
 
@@ -227,7 +225,7 @@ const menuItems = computed(() => NAV_MENU_ITEMS);
 const itemsOf = (group) =>
   menuItems.value.filter((item) => {
     if (item.group !== group) return false;
-    if (item.adminOnly && LevelUser.value !== "Admin") return false;
+    if (item.adminOnly && LevelUser.value !== 'Admin') return false;
     return true;
   });
 
@@ -241,7 +239,7 @@ const menuSections = computed(() =>
       visible,
       items: visible ? itemsOf(title) : [],
     };
-  }),
+  })
 );
 </script>
 

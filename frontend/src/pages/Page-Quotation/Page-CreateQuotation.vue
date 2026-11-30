@@ -13,8 +13,9 @@
         <v-tabs v-model="step" color="primary" show-arrows>
           <v-tab :value="1" class="text-caption">1. Thông tin</v-tab>
           <v-tab :value="2" class="text-caption">2. Nhập BOM</v-tab>
-          <v-tab :value="3" class="text-caption">3. Bảng giá</v-tab>
-          <v-tab :value="4" class="text-caption">4. Xem trước</v-tab>
+          <v-tab :value="3" class="text-caption">3. Giá linh kiện</v-tab>
+          <v-tab :value="4" class="text-caption">4. Giá pad</v-tab>
+          <v-tab :value="5" class="text-caption">5. Xem trước</v-tab>
         </v-tabs>
         <v-divider />
 
@@ -32,6 +33,9 @@
                     density="compact"
                     hide-details="auto"
                     clearable
+                    no-filter
+                    menu-icon="mdi-menu-down"
+                    no-data-text="Chưa có khách hàng"
                     @update:modelValue="onCustomerChange"
                   />
                 </v-col>
@@ -44,7 +48,52 @@
                     hide-details="auto"
                   />
                 </v-col>
-                <v-col cols="12" md="4">
+                <v-col cols="12">
+                  <v-text-field
+                    v-model="form.customer_address"
+                    label="Địa chỉ khách hàng"
+                    variant="outlined"
+                    density="compact"
+                    hide-details="auto"
+                  />
+                </v-col>
+                <v-col cols="12" md="3">
+                  <v-text-field
+                    v-model="form.contact_name"
+                    label="Người liên hệ"
+                    variant="outlined"
+                    density="compact"
+                    hide-details="auto"
+                  />
+                </v-col>
+                <v-col cols="12" md="3">
+                  <v-text-field
+                    v-model="form.contact_title"
+                    label="Chức vụ"
+                    variant="outlined"
+                    density="compact"
+                    hide-details="auto"
+                  />
+                </v-col>
+                <v-col cols="12" md="3">
+                  <v-text-field
+                    v-model="form.contact_phone"
+                    label="Điện thoại liên hệ"
+                    variant="outlined"
+                    density="compact"
+                    hide-details="auto"
+                  />
+                </v-col>
+                <v-col cols="12" md="3">
+                  <v-text-field
+                    v-model="form.contact_email"
+                    label="Email liên hệ"
+                    variant="outlined"
+                    density="compact"
+                    hide-details="auto"
+                  />
+                </v-col>
+                <v-col cols="12" md="3">
                   <v-text-field
                     v-model.number="form.board_qty"
                     label="Số lượng board *"
@@ -55,7 +104,7 @@
                     hide-details="auto"
                   />
                 </v-col>
-                <v-col cols="12" md="4">
+                <v-col cols="12" md="3">
                   <v-select
                     v-model="form.price_book_id"
                     :items="priceBooks"
@@ -68,7 +117,7 @@
                     @update:modelValue="loadPriceBook"
                   />
                 </v-col>
-                <v-col cols="12" md="4">
+                <v-col cols="12" md="">
                   <v-select
                     v-model="form.currency"
                     :items="['VND', 'USD']"
@@ -78,14 +127,14 @@
                     hide-details="auto"
                   />
                 </v-col>
-                <v-col cols="12" md="4">
+                <v-col cols="12" md="3">
                   <InputDate
                     v-model="form.valid_until"
                     label="Ngày hiệu lực"
                     density="compact"
                   />
                 </v-col>
-                <v-col cols="12" md="4">
+                <!-- <v-col cols="12" md="8">
                   <v-text-field
                     v-model="form.payment_terms"
                     label="Điều khoản thanh toán"
@@ -94,15 +143,17 @@
                     hide-details="auto"
                     placeholder="VD: 50% tạm ứng, 50% sau khi giao"
                   />
-                </v-col>
-                <v-col cols="12" md="4">
-                  <v-text-field
+                </v-col> -->
+                <v-col cols="12">
+                  <v-textarea
                     v-model="form.lead_time"
                     label="Thời gian giao hàng"
                     variant="outlined"
                     density="compact"
+                    rows="2"
+                    auto-grow
                     hide-details="auto"
-                    placeholder="VD: 7-10 ngày"
+                    :placeholder="'VD:\n- Lô 1: 4 chiếc trong 8 tuần\n- Lô 2: 4 chiếc trong 10 tuần'"
                   />
                 </v-col>
                 <v-col cols="12">
@@ -205,6 +256,11 @@
                     <tr class="bg-grey-lighten-4">
                       <th class="text-caption">Designator</th>
                       <th class="text-caption">MPN</th>
+                      <!-- <th class="text-caption">Nhà SX 1</th>
+                      <th class="text-caption">Mã 2</th>
+                      <th class="text-caption">Nhà SX 2</th>
+                      <th class="text-caption">Mã 3</th>
+                      <th class="text-caption">Nhà SX 3</th> -->
                       <th class="text-caption">Description</th>
                       <th class="text-caption">SL/board</th>
                       <th class="text-caption">Package</th>
@@ -217,6 +273,17 @@
                     <tr v-for="(line, index) in mappedPreview" :key="index">
                       <td class="text-caption">{{ line.designator || '—' }}</td>
                       <td class="text-caption">{{ line.mpn || '—' }}</td>
+                      <!-- <td class="text-caption">
+                        {{ line.manufacturer || '—' }}
+                      </td>
+                      <td class="text-caption">{{ line.mpn2 || '—' }}</td>
+                      <td class="text-caption">
+                        {{ line.manufacturer2 || '—' }}
+                      </td>
+                      <td class="text-caption">{{ line.mpn3 || '—' }}</td>
+                      <td class="text-caption">
+                        {{ line.manufacturer3 || '—' }}
+                      </td> -->
                       <td class="text-caption">
                         {{ line.description || '—' }}
                       </td>
@@ -249,8 +316,22 @@
 
             <!-- ================= STEP 3 ================= -->
             <v-window-item :value="3">
+              <ComponentPricePanel
+                v-if="draftId"
+                :quote-id="draftId"
+                :quote-no="draftQuoteNo"
+                @updated="onComponentPricesUpdated"
+                @totals="onComponentPriceTotals"
+              />
+              <v-alert v-else type="info" variant="tonal" density="compact">
+                Đang chuẩn bị báo giá nháp để lấy giá linh kiện...
+              </v-alert>
+            </v-window-item>
+
+            <!-- ================= STEP 4 ================= -->
+            <v-window-item :value="4">
               <v-row dense>
-                <v-col cols="12" lg="8">
+                <v-col cols="12">
                   <div class="d-flex align-center flex-wrap ga-2 mb-2">
                     <v-text-field
                       v-model="itemSearch"
@@ -259,8 +340,9 @@
                       variant="outlined"
                       density="compact"
                       hide-details
-                      style="max-width: 320px"
+                      style="max-width: 400px"
                     />
+                    <v-spacer />
                     <v-checkbox
                       v-model="onlyReview"
                       density="compact"
@@ -268,7 +350,19 @@
                       color="warning"
                       label="Chỉ dòng cần kiểm tra"
                     />
-                    <v-spacer />
+                    <v-btn
+                      v-if="isPadMode"
+                      size="small"
+                      variant="tonal"
+                      color="info"
+                      class="text-caption"
+                      prepend-icon="mdi-auto-fix"
+                      :loading="aiSuggesting"
+                      :disabled="!form.price_book_id || !filteredItems.length"
+                      @click="aiSuggestPadProcess()"
+                    >
+                      AI tìm pad / quy trình
+                    </v-btn>
                     <v-btn
                       size="small"
                       variant="tonal"
@@ -309,7 +403,8 @@
                       {{ dnpCount }} DNP
                     </v-chip>
                   </div>
-
+                </v-col>
+                <v-col cols="12" lg="8">
                   <div class="quotation-table-wrap border rounded">
                     <v-table density="compact" fixed-header height="58vh">
                       <thead>
@@ -344,7 +439,7 @@
                             class="text-caption text-right"
                             style="min-width: 120px"
                           >
-                            Thành tiền
+                            Thành tiền/board
                           </th>
                           <th v-if="!isPadMode" class="text-caption">Nguồn</th>
                           <th class="text-caption">Trạng thái</th>
@@ -371,6 +466,22 @@
                             :title="item.mpn"
                           >
                             {{ item.mpn || '—' }}
+                            <div
+                              v-if="item.mpn2 || item.manufacturer2"
+                              class="text-grey text-caption"
+                              style="font-size: 10px"
+                            >
+                              M2: {{ item.mpn2 || '—' }} / NSX2:
+                              {{ item.manufacturer2 || '—' }}
+                            </div>
+                            <div
+                              v-if="item.mpn3 || item.manufacturer3"
+                              class="text-grey text-caption"
+                              style="font-size: 10px"
+                            >
+                              M3: {{ item.mpn3 || '—' }} / NSX3:
+                              {{ item.manufacturer3 || '—' }}
+                            </div>
                           </td>
                           <td
                             class="text-caption cell-ellipsis"
@@ -496,6 +607,14 @@
                               </v-chip>
                               <template v-else>
                                 <v-chip
+                                  v-if="item.ai_source"
+                                  size="x-small"
+                                  variant="tonal"
+                                  color="info"
+                                >
+                                  AI tìm
+                                </v-chip>
+                                <v-chip
                                   v-if="item.needs_review"
                                   size="x-small"
                                   variant="tonal"
@@ -533,6 +652,15 @@
                                 />
                               </template>
                               <v-list density="compact">
+                                <v-list-item
+                                  v-if="isPadMode"
+                                  prepend-icon="mdi-auto-fix"
+                                  title="AI tìm pad / quy trình"
+                                  :disabled="
+                                    item.dnp === 1 || item.unit === 'con'
+                                  "
+                                  @click="aiSuggestPadProcess(item)"
+                                />
                                 <v-list-item
                                   prepend-icon="mdi-information-variant-circle"
                                   title="Xem chi tiết DigiKey"
@@ -595,67 +723,117 @@
                           hide-details
                           class="mb-3"
                         />
-                        <v-divider class="mb-3" />
+                        <v-text-field
+                          v-model.number="form.nre_cost_usd"
+                          label="NRE Cost"
+                          type="number"
+                          min="0"
+                          prefix="$"
+                          density="compact"
+                          variant="outlined"
+                          hide-details
+                          class="mb-1"
+                        />
+                        <div
+                          class="d-flex align-center text-caption text-medium-emphasis mb-2"
+                        >
+                          <span class="font-weight-medium">
+                            = {{ formatMoney(nreVnd) }}
+                          </span>
+                          <v-spacer />
+                          <span
+                            :title="vcbRateDate ? `Ngày ${vcbRateDate}` : ''"
+                          >
+                            VCB bán:
+                            {{ formatMoney(form.nre_exchange_rate) }}/USD
+                          </span>
+                          <v-btn
+                            icon="mdi-refresh"
+                            size="x-small"
+                            variant="text"
+                            :loading="vcbRateLoading"
+                            title="Cập nhật tỷ giá Vietcombank"
+                            @click="loadVcbRate(true)"
+                          />
+                        </div>
+                        <div
+                          v-if="vcbRateError"
+                          class="text-caption text-error mb-2"
+                        >
+                          {{ vcbRateError }}
+                        </div>
                         <div class="d-flex mb-1">
-                          <span>Tạm tính gia công</span>
+                          <span>Tổng giá pad</span>
                           <v-spacer />
                           <span class="font-weight-medium">{{
                             formatMoney(itemsSubtotal)
                           }}</span>
                         </div>
                         <div class="d-flex mb-1">
-                          <span>Phí khác</span>
+                          <span>NRE Cost (vnđ)</span>
                           <v-spacer />
-                          <span class="font-weight-medium">{{
-                            formatMoney(feesTotal)
-                          }}</span>
+                          <span class="font-weight-medium">
+                            {{ formatMoney(nreVnd) }}
+                            <!-- {{
+                            formatMoney(pcbaPerBoard)
+                          }}</span> -->
+                          </span>
                         </div>
                         <div class="d-flex align-center mb-1">
-                          <span>Chiết khấu</span>
+                          <span>Phụ phí giá pad</span>
                           <v-spacer />
-                          <v-text-field
-                            v-model.number="form.discount_value"
+                          <v-number-input
+                            v-model.number="form.extra_cost_percent"
+                            min="0"
+                            :reverse="false"
+                            controlVariant="default"
+                            :hideInput="false"
+                            :inset="false"
+                            variant="outlined"
+                            density="compact"
+                            control-variant="stacked"
+                            suffix="%"
+                            style="max-width: 110px"
+                            class="mt-1"
+                          />
+                          <!-- <v-combobox
+                            v-model.number="form.extra_cost_percent"
+                            :items="EXTRA_COST_OPTIONS"
                             type="number"
                             min="0"
+                            suffix="%"
                             density="compact"
                             variant="outlined"
                             hide-details
-                            style="max-width: 130px"
-                          />
+                            style="max-width: 110px"
+                          /> -->
                         </div>
-                        <div class="d-flex align-center mb-2">
-                          <span>VAT (%)</span>
+                        <div
+                          class="d-flex mb-1 text-caption text-medium-emphasis"
+                        >
+                          <span>= {{ extraCostPercent }}% × Tổng giá pad</span>
                           <v-spacer />
-                          <v-text-field
-                            v-model.number="form.vat_percent"
-                            type="number"
-                            min="0"
-                            max="100"
-                            density="compact"
-                            variant="outlined"
-                            hide-details
-                            style="max-width: 100px"
-                          />
+                          <span>{{ formatMoney(extraFeePerBoard) }}</span>
                         </div>
                         <v-divider class="mb-2" />
                         <div class="d-flex align-center">
+                          <span class="text-caption text-medium-emphasis"
+                            >Đơn giá PCBA / board</span
+                          >
+                          <v-spacer />
+                          <span class="text-caption font-weight-medium">
+                            {{ formatMoney(pcbaTotal) }}
+                          </span>
+                        </div>
+                        <div class="d-flex mt-1">
                           <span class="text-subtitle-1 font-weight-bold"
-                            >TỔNG CỘNG</span
+                            >Thành tiền PCBA</span
                           >
                           <v-spacer />
                           <span
                             class="text-subtitle-1 font-weight-bold text-primary"
                           >
-                            {{ formatMoney(total) }}
-                          </span>
-                        </div>
-                        <div class="d-flex align-center mt-1">
-                          <span class="text-caption text-medium-emphasis"
-                            >Giá / board</span
-                          >
-                          <v-spacer />
-                          <span class="text-caption font-weight-medium">
-                            {{ formatMoney(pricePerBoard) }}
+                            {{ formatMoney(pcbaPerBoard) }}
                           </span>
                         </div>
 
@@ -681,61 +859,43 @@
                     </v-card>
 
                     <v-card variant="outlined" class="rounded-xl">
-                      <v-card-title
-                        class="text-subtitle-1 py-3 d-flex align-center"
-                      >
+                      <v-card-title class="text-subtitle-1 py-3">
                         <v-icon start size="18" color="secondary"
                           >mdi-receipt-text-outline</v-icon
                         >
                         Phí khác
-                        <v-spacer />
-                        <v-btn
-                          size="x-small"
-                          variant="tonal"
-                          color="primary"
-                          prepend-icon="mdi-plus"
-                          @click="addCostLine"
-                        >
-                          Thêm
-                        </v-btn>
                       </v-card-title>
-                      <v-card-text v-if="costLines.length" class="pt-0">
+                      <v-card-text class="pt-0">
                         <div
                           v-for="(fee, index) in costLines"
                           :key="index"
-                          class="d-flex align-center ga-2 mb-2"
+                          class="d-flex align-center ga-2"
                         >
                           <v-text-field
                             v-model="fee.name"
-                            placeholder="Tên phí (setup, stencil...)"
                             density="compact"
                             variant="outlined"
                             hide-details
+                            readonly
                           />
-                          <v-text-field
-                            v-model.number="fee.amount"
-                            type="number"
-                            min="0"
-                            density="compact"
+                          <v-number-input
+                            :model-value="fee.amount"
+                            :min="0"
+                            :reverse="false"
+                            control-variant="stacked"
+                            :hideInput="false"
+                            :inset="false"
                             variant="outlined"
+                            density="compact"
                             hide-details
-                            style="max-width: 120px"
-                          />
-                          <v-btn
-                            icon="mdi-close"
-                            size="x-small"
-                            variant="text"
-                            color="error"
-                            @click="removeCostLine(index)"
+                            label="Số tiền PCB"
+                            style="max-width: 200px"
+                            @update:model-value="
+                              onCostAmountInput(index, $event)
+                            "
+                            @blur="commitCostAmount(index)"
                           />
                         </div>
-                      </v-card-text>
-                      <v-card-text
-                        v-else
-                        class="text-caption text-medium-emphasis pt-0"
-                      >
-                        Chưa có phí nào. Có thể bỏ trống nếu giá đã bao gồm tất
-                        cả.
                       </v-card-text>
                     </v-card>
                   </div>
@@ -743,8 +903,8 @@
               </v-row>
             </v-window-item>
 
-            <!-- ================= STEP 4 ================= -->
-            <v-window-item :value="4">
+            <!-- ================= STEP 5 ================= -->
+            <v-window-item :value="5">
               <v-row>
                 <v-col cols="12" lg="7">
                   <v-card variant="outlined" class="rounded-xl">
@@ -767,6 +927,46 @@
                           </div>
                           <div class="font-weight-medium">
                             {{ form.project_name || '—' }}
+                          </div>
+                        </v-col>
+                        <v-col cols="12">
+                          <div class="text-caption text-medium-emphasis">
+                            Địa chỉ khách hàng
+                          </div>
+                          <div class="font-weight-medium">
+                            {{ form.customer_address || '—' }}
+                          </div>
+                        </v-col>
+                        <v-col cols="12" md="3">
+                          <div class="text-caption text-medium-emphasis">
+                            Người liên hệ
+                          </div>
+                          <div class="font-weight-medium">
+                            {{ form.contact_name || '—' }}
+                          </div>
+                        </v-col>
+                        <v-col cols="12" md="3">
+                          <div class="text-caption text-medium-emphasis">
+                            Chức vụ
+                          </div>
+                          <div class="font-weight-medium">
+                            {{ form.contact_title || '—' }}
+                          </div>
+                        </v-col>
+                        <v-col cols="12" md="3">
+                          <div class="text-caption text-medium-emphasis">
+                            Điện thoại
+                          </div>
+                          <div class="font-weight-medium">
+                            {{ form.contact_phone || '—' }}
+                          </div>
+                        </v-col>
+                        <v-col cols="12" md="3">
+                          <div class="text-caption text-medium-emphasis">
+                            Email
+                          </div>
+                          <div class="font-weight-medium">
+                            {{ form.contact_email || '—' }}
                           </div>
                         </v-col>
                         <v-col cols="12" md="6">
@@ -797,7 +997,10 @@
                           <div class="text-caption text-medium-emphasis">
                             Thời gian giao
                           </div>
-                          <div class="font-weight-medium">
+                          <div
+                            class="font-weight-medium"
+                            style="white-space: pre-line"
+                          >
                             {{ form.lead_time || '—' }}
                           </div>
                         </v-col>
@@ -838,48 +1041,61 @@
                     >
                     <v-card-text class="text-body-2">
                       <div class="d-flex mb-1">
-                        <span>Tạm tính gia công</span>
+                        <span>Vật tư linh kiện</span>
                         <v-spacer />
-                        <span>{{ formatMoney(itemsSubtotal) }}</span>
+                        <span>{{ formatMoney(componentPriceTotalVnd) }}</span>
                       </div>
                       <div class="d-flex mb-1">
-                        <span>Phí khác</span>
+                        <span>PCB</span>
                         <v-spacer />
-                        <span>{{ formatMoney(feesTotal) }}</span>
+                        <span>{{ formatMoney(pcbCost) }}</span>
                       </div>
                       <div class="d-flex mb-1">
-                        <span>Chiết khấu</span>
+                        <span>PCBA</span>
                         <v-spacer />
-                        <span>-{{ formatMoney(discount) }}</span>
+                        <span>{{ formatMoney(pcbaPerBoard) }}</span>
                       </div>
-                      <div class="d-flex mb-2">
-                        <span>VAT ({{ form.vat_percent }}%)</span>
+                      <!-- <div class="d-flex mb-1">
+                        <span>Phụ phí linh kiện ({{ extraCostPercent }}%)</span>
                         <v-spacer />
-                        <span>{{ formatMoney(vatAmount) }}</span>
-                      </div>
+                        <span>{{ formatMoney(extraFeePerBoard) }}</span>
+                      </div> -->
+                      <!-- <div
+                        class="d-flex mb-2 text-caption text-medium-emphasis"
+                      >
+                        <span
+                          >NRE {{ formatUsd(nreCostUsd) }} · VCB bán
+                          {{ formatMoney(form.nre_exchange_rate) }}/USD</span
+                        >
+                      </div> -->
                       <v-divider class="mb-2" />
                       <div class="d-flex align-center">
+                        <span class="text-caption text-medium-emphasis"
+                          >Đơn giá / board</span
+                        >
+                        <v-spacer />
+                        <span class="text-caption font-weight-medium">
+                          {{ formatMoney(unitPricePerBoard) }}
+                        </span>
+                      </div>
+                      <div class="d-flex mt-1">
                         <span class="text-subtitle-1 font-weight-bold"
-                          >TỔNG CỘNG</span
+                          >Thành tiền</span
                         >
                         <v-spacer />
                         <span
                           class="text-subtitle-1 font-weight-bold text-primary"
                         >
-                          {{ formatMoney(total) }}
+                          {{ formatMoney(unitPricePerBoard * boardQty) }}
                         </span>
                       </div>
-                      <div class="d-flex mt-1">
-                        <span class="text-caption text-medium-emphasis"
-                          >Giá / board</span
-                        >
-                        <v-spacer />
-                        <span class="text-caption font-weight-medium">{{
-                          formatMoney(pricePerBoard)
-                        }}</span>
+                      <div
+                        class="d-flex mt-1 text-caption text-medium-emphasis"
+                      >
+                        <span>Chưa VAT</span>
                       </div>
 
-                      <v-btn
+                      <!-- <v-btn
                         block
                         color="primary"
                         class="mt-4 text-caption"
@@ -899,7 +1115,7 @@
                         @click="save(true)"
                       >
                         Lưu và xuất Excel
-                      </v-btn>
+                      </v-btn> -->
                     </v-card-text>
                   </v-card>
                 </v-col>
@@ -920,7 +1136,7 @@
           </v-btn>
           <v-spacer />
           <v-btn
-            v-if="step < 4"
+            v-if="step < 5"
             color="primary"
             :loading="resolving"
             @click="next"
@@ -970,7 +1186,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '@/components/Page-Header.vue';
 import InputDate from '@/components/Input-Date.vue';
 import SnackbarSuccess from '@/components/Snackbar-Success.vue';
@@ -978,15 +1194,28 @@ import SnackbarFailed from '@/components/Snackbar-Failed.vue';
 import DigiKeyInfoDialog from '@/components/DigiKey-InfoDialog.vue';
 import PriceGroupDialog from '@/components/Quotation/PriceGroup-Dialog.vue';
 import PriceOverrideDialog from '@/components/Quotation/PriceOverride-Dialog.vue';
+import ComponentPricePanel from '@/components/Quotation/ComponentPricePanel.vue';
 import { useBomImport } from '@/composables/Quotation/useBomImport.js';
 
 const Url = import.meta.env.VITE_API_URL;
+const route = useRoute();
 const router = useRouter();
 
 const step = ref(1);
 const loadingFile = ref(false);
 const resolving = ref(false);
+const aiSuggesting = ref(false);
 const saving = ref(false);
+const draftId = ref(null);
+const draftQuoteNo = ref('');
+const DRAFT_ID_KEY = 'quotationDraftId';
+const DRAFT_QUOTE_NO_KEY = 'quotationDraftQuoteNo';
+const componentPriceTotalVnd = ref(0);
+let draftPersistTimer = null;
+let draftPersistPromise = null;
+const vcbRateLoading = ref(false);
+const vcbRateError = ref('');
+const vcbRateDate = ref('');
 
 const customers = ref([]);
 const priceBooks = ref([]);
@@ -996,8 +1225,9 @@ const priceBookDetail = ref({
   overrides: [],
   pad_rates: [],
 });
+// const EXTRA_COST_OPTIONS = [0, 5, 10, 15, 20];
+
 const items = ref([]);
-const costLines = ref([]);
 
 const dialogDetail = ref(false);
 const detailMpn = ref('');
@@ -1017,15 +1247,23 @@ const errorMessage = ref('');
 const form = reactive({
   customer_name: '',
   customer_id: null,
+  customer_address: '',
+  contact_name: '',
+  contact_title: '',
+  contact_phone: '',
+  contact_email: '',
   project_name: '',
   price_book_id: null,
   currency: 'VND',
-  board_qty: 1000,
+  board_qty: 1,
   valid_until: '',
   payment_terms: '',
   lead_time: '',
   discount_value: 0,
   vat_percent: 8,
+  nre_cost_usd: 480,
+  nre_exchange_rate: 0,
+  extra_cost_percent: 0,
   note: '',
 });
 
@@ -1044,9 +1282,12 @@ const {
 
 const mappingFields = [
   { key: 'designator', label: 'Designator / Ref' },
-  { key: 'mpn', label: 'MPN / Part Number' },
-  { key: 'mpn2', label: 'MPN 2' },
-  { key: 'mpn3', label: 'MPN 3' },
+  { key: 'mpn', label: 'Mã 1 (MPN)' },
+  // { key: 'mpn2', label: 'Mã 2' },
+  // { key: 'mpn3', label: 'Mã 3' },
+  // { key: 'manufacturer', label: 'Nhà SX 1' },
+  // { key: 'manufacturer2', label: 'Nhà SX 2' },
+  // { key: 'manufacturer3', label: 'Nhà SX 3' },
   { key: 'description', label: 'Description' },
   { key: 'quantity', label: 'Số lượng' },
   { key: 'package', label: 'Package / Footprint' },
@@ -1055,9 +1296,12 @@ const mappingFields = [
   { key: 'note', label: 'Note' },
 ];
 
-const customerNames = computed(() =>
-  customers.value.map((customer) => customer.name).filter(Boolean)
-);
+const customerNames = computed(() => {
+  const names = customers.value
+    .map((customer) => String(customer.name || '').trim())
+    .filter(Boolean);
+  return [...new Set(names)];
+});
 
 const isPadMode = computed(
   () => priceBookDetail.value.book?.pricing_mode === 'per_pad'
@@ -1118,22 +1362,27 @@ const filteredItems = computed(() => {
 const itemsSubtotal = computed(() =>
   items.value.reduce((sum, item) => sum + (Number(item.line_total) || 0), 0)
 );
-const feesTotal = computed(() =>
+const boardQty = computed(() => Math.max(1, Number(form.board_qty) || 1));
+const extraCostPercent = computed(() =>
+  Math.max(0, Number(form.extra_cost_percent) || 0)
+);
+const nreCostUsd = computed(() => Math.max(0, Number(form.nre_cost_usd) || 0));
+const nreVnd = computed(
+  () => nreCostUsd.value * Math.max(0, Number(form.nre_exchange_rate) || 0)
+);
+const costLines = ref([{ name: 'PCB', amount: 0, fixed: true }]);
+const pcbCost = computed(() =>
   costLines.value.reduce((sum, fee) => sum + (Number(fee.amount) || 0), 0)
 );
-const subtotal = computed(() => itemsSubtotal.value + feesTotal.value);
-const discount = computed(() =>
-  Math.min(Math.max(0, Number(form.discount_value) || 0), subtotal.value)
+const extraFeePerBoard = computed(
+  () => itemsSubtotal.value * (extraCostPercent.value / 100)
 );
-const taxable = computed(() => Math.max(0, subtotal.value - discount.value));
-const vatAmount = computed(
-  () => taxable.value * (Math.max(0, Number(form.vat_percent) || 0) / 100)
+const pcbaTotal = computed(
+  () => itemsSubtotal.value + extraFeePerBoard.value + nreVnd.value
 );
-const total = computed(
-  () => Math.round((taxable.value + vatAmount.value) / 100) * 100
-);
-const pricePerBoard = computed(() =>
-  Math.round(total.value / Math.max(1, Number(form.board_qty) || 1))
+const pcbaPerBoard = computed(() => pcbaTotal.value / boardQty.value);
+const unitPricePerBoard = computed(
+  () => componentPriceTotalVnd.value + pcbCost.value + pcbaPerBoard.value
 );
 const reviewCount = computed(
   () => items.value.filter((item) => item.needs_review).length
@@ -1195,8 +1444,24 @@ function methodColor(method) {
 }
 
 function onCustomerChange(value) {
-  const found = customers.value.find((customer) => customer.name === value);
-  form.customer_id = found ? found.id : null;
+  const name = String(value || '').trim();
+  const found = customers.value.find(
+    (customer) => String(customer.name || '').trim() === name
+  );
+  form.customer_id = found?.id ?? null;
+  form.customer_address = found?.customer_address || '';
+  form.contact_name = found?.contact_name || '';
+  form.contact_title = found?.contact_title || '';
+  form.contact_phone = found?.contact_phone || '';
+  form.contact_email = found?.contact_email || '';
+}
+
+function applyCustomerPreset() {
+  const raw = route.query.customer_name;
+  const name = String(Array.isArray(raw) ? raw[0] : raw || '').trim();
+  if (!name) return;
+  form.customer_name = name;
+  onCustomerChange(name);
 }
 
 async function loadInitial() {
@@ -1218,6 +1483,30 @@ async function loadInitial() {
     console.error(error);
     errorMessage.value = 'Không tải được dữ liệu khách hàng / bảng giá';
     snackbarFailed.value = true;
+  }
+}
+
+async function loadVcbRate(force = false) {
+  vcbRateLoading.value = true;
+  vcbRateError.value = '';
+  try {
+    const { data } = await axios.get(
+      `${Url}/Quotation/ExchangeRate/Vietcombank`,
+      { params: force ? { force: 1 } : {} }
+    );
+    const rate = Number(data?.rate) || 0;
+    if (rate <= 0) {
+      throw new Error('Tỷ giá Vietcombank không hợp lệ');
+    }
+    form.nre_exchange_rate = rate;
+    vcbRateDate.value = data?.date || '';
+  } catch (error) {
+    vcbRateError.value =
+      error.response?.data?.error ||
+      error.message ||
+      'Không lấy được tỷ giá Vietcombank';
+  } finally {
+    vcbRateLoading.value = false;
   }
 }
 
@@ -1294,20 +1583,26 @@ function computeLineTotal(item) {
   const price = Number(item.unit_price) || 0;
   const pin = Number(item.pin_count) || 0;
   const pad = Number(item.pad_count) || 0;
-  const board = Math.max(1, Number(form.board_qty) || 1);
+  let base = 0;
   switch (item.unit) {
     case 'pad':
-      return Math.round(qty * pad * board * price);
+      base = Math.round(qty * pad * price);
+      break;
     case 'chan':
     case 'moi':
-      return Math.round(qty * pin * board * price);
+      base = Math.round(qty * pin * price);
+      break;
     case 'board':
-      return Math.round(board * price);
+      base = Math.round(price);
+      break;
     case 'fixed':
-      return Math.round(price);
+      base = Math.round(price);
+      break;
     default:
-      return Math.round(qty * board * price);
+      base = Math.round(qty * price);
+      break;
   }
+  return base;
 }
 
 function recomputeAll() {
@@ -1340,6 +1635,7 @@ function onPriceChange(item) {
 }
 
 function onGroupChange(item) {
+  item.ai_source = '';
   const group = (priceBookDetail.value.groups || []).find(
     (g) => g.group_code === item.group_code
   );
@@ -1382,12 +1678,14 @@ function onGroupChange(item) {
 }
 
 function onPadInput(item) {
+  item.ai_source = '';
   item.pad_count_source = 'manual';
   item.is_manual = 1;
   recomputeLine(item);
 }
 
 function commitPadCount(item) {
+  item.ai_source = '';
   item.pad_count_source = 'manual';
   item.is_manual = 1;
   item.match_method = 'manual';
@@ -1401,6 +1699,7 @@ function commitPadCount(item) {
 }
 
 function onProcessChange(item) {
+  item.ai_source = '';
   if (!item.process_code || item.process_code === 'PICK') {
     item.unit = 'pad';
     item.unit_price = 0;
@@ -1423,6 +1722,121 @@ function onProcessChange(item) {
     (warning) => warning !== 'PICK_MANUAL'
   );
   recomputeLine(item);
+}
+
+function isAiEligible(item, allowComplete = false) {
+  if (!item || Number(item.dnp) === 1 || item.unit === 'con') return false;
+  if (allowComplete) return true;
+  return (
+    !Number(item.pad_count) ||
+    !item.process_code ||
+    item.process_code === 'PICK' ||
+    Number(item.needs_review) === 1
+  );
+}
+
+function aiNeedsReview(item, suggestion) {
+  if (!Number(item.pad_count)) return 1;
+  if (!['SMT', 'HAND'].includes(item.process_code)) return 1;
+  if (Number(suggestion?.confidence) < 0.7) return 1;
+  const blockers = ['MISSING_PAD', 'NO_PAD_RATE', 'MISSING_PIN'];
+  return (item.warnings || []).some((warning) => blockers.includes(warning))
+    ? 1
+    : 0;
+}
+
+async function aiSuggestPadProcess(row = null) {
+  if (!isPadMode.value) return;
+  const targets = (row ? [row] : filteredItems.value).filter((item) =>
+    isAiEligible(item, Boolean(row))
+  );
+  if (!targets.length) {
+    errorMessage.value = row
+      ? 'Dòng này không thể dùng AI (DNP hoặc tính theo cụm).'
+      : 'Không có dòng nào thiếu pad/quy trình cần AI hỗ trợ.';
+    snackbarFailed.value = true;
+    return;
+  }
+
+  aiSuggesting.value = true;
+  try {
+    const { data } = await axios.post(`${Url}/Quotation/AI/PadProcess`, {
+      items: targets.map((item) => ({
+        line_no: item.line_no,
+        mpn: item.mpn,
+        mpn2: item.mpn2,
+        mpn3: item.mpn3,
+        description: item.description,
+        package: item.package,
+        designator: item.designator,
+        dnp: item.dnp,
+        unit: item.unit,
+      })),
+    });
+    const suggestions = new Map(
+      (data.items || []).map((item) => [Number(item.line_no), item])
+    );
+    let updated = 0;
+    for (const item of targets) {
+      const suggestion = suggestions.get(Number(item.line_no));
+      if (!suggestion) continue;
+
+      if (Number(suggestion.pad_count) > 0) {
+        item.pad_count = Number(suggestion.pad_count);
+        item.pad_count_source = 'ai';
+        item.warnings = (item.warnings || []).filter(
+          (warning) => warning !== 'MISSING_PAD'
+        );
+      }
+      if (['SMT', 'HAND'].includes(suggestion.process_code)) {
+        item.process_code = suggestion.process_code;
+        item.warnings = (item.warnings || []).filter(
+          (warning) => warning !== 'PICK_MANUAL'
+        );
+      }
+      item.ai_source = 'ai';
+      item.is_manual = 0;
+      item.confidence = Math.max(
+        Number(item.confidence) || 0,
+        Number(suggestion.confidence) || 0
+      );
+      item.needs_review = aiNeedsReview(item, suggestion);
+      recomputeLine(item);
+      if (!pinnedItems.value.includes(item)) pinnedItems.value.push(item);
+      updated += 1;
+    }
+
+    const warnings = Array.isArray(data.warnings) ? data.warnings : [];
+    if (!updated) {
+      const firstWarning = warnings[0];
+      errorMessage.value = firstWarning
+        ? `Dòng #${firstWarning.line_no}: ${
+            firstWarning.message || 'AI không xác định được pad/quy trình.'
+          }`
+        : 'AI không xác định được pad/quy trình cho các dòng đã chọn.';
+      snackbarFailed.value = true;
+      return;
+    }
+    const warningCount = warnings.length;
+    const firstWarning = warnings[0];
+    message.value = `AI đã điền ${updated} dòng${
+      warningCount
+        ? `; ${warningCount} dòng chưa xác định${
+            firstWarning
+              ? ` (VD: dòng #${firstWarning.line_no}: ${firstWarning.message})`
+              : ''
+          }`
+        : ''
+    }`;
+    snackbarSuccess.value = true;
+  } catch (error) {
+    console.error(error);
+    errorMessage.value =
+      error.response?.data?.error || 'AI tìm pad/quy trình thất bại';
+    snackbarFailed.value = true;
+  } finally {
+    aiSuggesting.value = false;
+  }
 }
 
 function normalizePackage(value) {
@@ -1625,6 +2039,7 @@ async function resolveItems() {
       ).trim();
       const next = {
         ...item,
+        ai_source: item.ai_source || '',
         warnings: Array.isArray(item.warnings) ? item.warnings : [],
       };
       if (next.process_code === 'PICK' && !explicitProcess) {
@@ -1637,8 +2052,8 @@ async function resolveItems() {
       }
       return next;
     });
+    recomputeAll();
     pinnedItems.value = [];
-    costLines.value = [];
     step.value = 3;
   } catch (error) {
     console.error(error);
@@ -1647,14 +2062,6 @@ async function resolveItems() {
   } finally {
     resolving.value = false;
   }
-}
-
-function addCostLine() {
-  costLines.value.push({ name: '', amount: 0 });
-}
-
-function removeCostLine(index) {
-  costLines.value.splice(index, 1);
 }
 
 async function next() {
@@ -1668,15 +2075,21 @@ async function next() {
     return;
   }
   if (step.value === 3) {
-    if (!items.value.length) {
-      errorMessage.value = 'Chưa có dòng BOM nào để lập báo giá';
-      snackbarFailed.value = true;
-      return;
-    }
+    if (!draftId.value) await ensureDraft();
+    if (!draftId.value) return;
     step.value = 4;
     return;
   }
   if (step.value === 4) {
+    if (draftPersistTimer) {
+      window.clearTimeout(draftPersistTimer);
+      draftPersistTimer = null;
+    }
+    await persistDraft();
+    step.value = 5;
+    return;
+  }
+  if (step.value === 5) {
     await save(false);
   }
 }
@@ -1699,34 +2112,172 @@ async function downloadQuote(id, quoteNo) {
   window.URL.revokeObjectURL(url);
 }
 
+function buildPayload() {
+  return {
+    customer_id: form.customer_id,
+    customer_name: form.customer_name,
+    customer_address: form.customer_address,
+    contact_name: form.contact_name,
+    contact_title: form.contact_title,
+    contact_phone: form.contact_phone,
+    contact_email: form.contact_email,
+    project_name: form.project_name,
+    price_book_id: form.price_book_id,
+    currency: form.currency,
+    board_qty: form.board_qty,
+    valid_until: form.valid_until,
+    payment_terms: form.payment_terms,
+    lead_time: form.lead_time,
+    discount_value: form.discount_value,
+    vat_percent: form.vat_percent,
+    nre_cost_usd: form.nre_cost_usd,
+    nre_exchange_rate: form.nre_exchange_rate,
+    extra_cost_percent: form.extra_cost_percent,
+    note: form.note,
+    created_by: localStorage.getItem('Username') || '',
+    items: items.value,
+    cost_lines: costLines.value,
+  };
+}
+
+function onComponentPriceTotals(totals) {
+  componentPriceTotalVnd.value = Number(totals?.total_vnd) || 0;
+}
+
+function onComponentPricesUpdated(data) {
+  const updated = Array.isArray(data?.items) ? data.items : [];
+  if (!updated.length) return;
+  const byLine = new Map(updated.map((item) => [Number(item.line_no), item]));
+  items.value.forEach((item) => {
+    const next = byLine.get(Number(item.line_no));
+    if (!next) return;
+    item.unit_price = Number(next.unit_price) || 0;
+    item.line_total = Number(next.line_total) || 0;
+    item.is_manual = 1;
+    item.match_method = 'manual';
+  });
+  recomputeAll();
+  message.value = data.bom_updated_count
+    ? `Đã cập nhật ${data.bom_updated_count} dòng BOM từ giá thủ công`
+    : 'Đã lưu giá thủ công';
+  snackbarSuccess.value = true;
+}
+
+async function loadComponentPriceTotal() {
+  if (!draftId.value) return;
+  try {
+    const { data } = await axios.get(
+      `${Url}/Quotation/Quotes/${draftId.value}`
+    );
+    componentPriceTotalVnd.value = Number(data.component_price_total_vnd) || 0;
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+async function persistDraft() {
+  if (!draftId.value || saving.value) return;
+  if (draftPersistPromise) return draftPersistPromise;
+  draftPersistPromise = axios
+    .put(`${Url}/Quotation/Quotes/${draftId.value}`, buildPayload())
+    .catch((error) => {
+      console.error(error);
+    })
+    .finally(() => {
+      draftPersistPromise = null;
+    });
+  return draftPersistPromise;
+}
+
+function scheduleDraftPersist() {
+  if (!draftId.value) return;
+  if (draftPersistTimer) window.clearTimeout(draftPersistTimer);
+  draftPersistTimer = window.setTimeout(() => {
+    draftPersistTimer = null;
+    persistDraft();
+  }, 600);
+}
+
+function onCostAmountInput(index, value) {
+  const fee = costLines.value[index];
+  if (!fee) return;
+  fee.amount = Math.max(0, Number(value) || 0);
+  scheduleDraftPersist();
+}
+
+async function commitCostAmount(index) {
+  const fee = costLines.value[index];
+  if (!fee) return;
+  fee.amount = Math.max(0, Math.round(Number(fee.amount) || 0));
+  if (draftPersistTimer) {
+    window.clearTimeout(draftPersistTimer);
+    draftPersistTimer = null;
+  }
+  await persistDraft();
+}
+
+async function ensureDraft() {
+  if (draftId.value) return draftId.value;
+  if (!items.value.length) {
+    errorMessage.value = 'Chưa có dòng BOM nào để lấy giá linh kiện';
+    snackbarFailed.value = true;
+    return null;
+  }
+  try {
+    const { data } = await axios.post(
+      `${Url}/Quotation/Quotes`,
+      buildPayload()
+    );
+    draftId.value = data.id;
+    draftQuoteNo.value = data.quote_no || '';
+    sessionStorage.setItem(DRAFT_ID_KEY, String(data.id));
+    sessionStorage.setItem(DRAFT_QUOTE_NO_KEY, data.quote_no || '');
+    return data.id;
+  } catch (error) {
+    console.error(error);
+    errorMessage.value =
+      error.response?.data?.error || 'Tạo báo giá nháp thất bại';
+    snackbarFailed.value = true;
+    return null;
+  }
+}
+
+watch(step, async (value) => {
+  if (value === 3 && !draftId.value) {
+    await ensureDraft();
+  }
+  if (value === 5) {
+    await loadComponentPriceTotal();
+  }
+});
+
 async function save(exportAfter) {
+  if (saving.value) return;
   if (!items.value.length) {
     errorMessage.value = 'Chưa có dòng BOM nào để lưu';
     snackbarFailed.value = true;
     return;
   }
+  if (nreCostUsd.value > 0 && Number(form.nre_exchange_rate) <= 0) {
+    errorMessage.value = 'Chưa có tỷ giá Vietcombank để quy đổi NRE Cost';
+    snackbarFailed.value = true;
+    return;
+  }
   saving.value = true;
   try {
-    const payload = {
-      customer_id: form.customer_id,
-      customer_name: form.customer_name,
-      project_name: form.project_name,
-      price_book_id: form.price_book_id,
-      currency: form.currency,
-      board_qty: form.board_qty,
-      valid_until: form.valid_until,
-      payment_terms: form.payment_terms,
-      lead_time: form.lead_time,
-      discount_value: form.discount_value,
-      vat_percent: form.vat_percent,
-      note: form.note,
-      created_by: localStorage.getItem('Username') || '',
-      items: items.value,
-      cost_lines: costLines.value,
-    };
-    const { data } = await axios.post(`${Url}/Quotation/Quotes`, payload);
-    message.value = `Đã tạo báo giá ${data.quote_no}`;
+    const payload = buildPayload();
+    let data;
+    if (draftId.value) {
+      await axios.put(`${Url}/Quotation/Quotes/${draftId.value}`, payload);
+      data = { id: draftId.value, quote_no: draftQuoteNo.value };
+    } else {
+      const response = await axios.post(`${Url}/Quotation/Quotes`, payload);
+      data = response.data;
+    }
+    message.value = `Đã lưu báo giá ${data.quote_no}`;
     snackbarSuccess.value = true;
+    sessionStorage.removeItem(DRAFT_ID_KEY);
+    sessionStorage.removeItem(DRAFT_QUOTE_NO_KEY);
     if (exportAfter) {
       try {
         await downloadQuote(data.id, data.quote_no);
@@ -1744,7 +2295,15 @@ async function save(exportAfter) {
   }
 }
 
-onMounted(loadInitial);
+onMounted(async () => {
+  const storedDraftId = Number(sessionStorage.getItem(DRAFT_ID_KEY));
+  if (storedDraftId > 0) {
+    draftId.value = storedDraftId;
+    draftQuoteNo.value = sessionStorage.getItem(DRAFT_QUOTE_NO_KEY) || '';
+  }
+  await Promise.all([loadInitial(), loadVcbRate()]);
+  applyCustomerPreset();
+});
 </script>
 
 <style scoped>

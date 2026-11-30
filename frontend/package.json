@@ -8,7 +8,8 @@
     "build": "vite build",
     "server": "vue-cli-service serve",
     "preview": "vite preview",
-    "lint": "eslint . --fix"
+    "lint": "eslint . --fix",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
