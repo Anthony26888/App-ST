@@ -70,6 +70,31 @@ export const toNumber = (value, fallback = 0) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
+const THROUGHPUT_TIME_UNIT_SECONDS = {
+  HOUR: 3600,
+  MINUTE: 60,
+  SECOND: 1,
+};
+
+export function computeThroughputSeconds(job, counts = {}) {
+  if (!job) return null;
+  const secondsPerUnit =
+    THROUGHPUT_TIME_UNIT_SECONDS[String(job.time_unit || '').toUpperCase()];
+  const quantityPerUnit = toNumber(job.quantity_per_unit, 0);
+  if (!secondsPerUnit || quantityPerUnit <= 0) return null;
+
+  const quantityType = String(job.quantity_type || '').toUpperCase();
+  const count =
+    quantityType === 'COMPONENT'
+      ? toNumber(counts.component_count, 0)
+      : quantityType === 'PAD'
+        ? toNumber(counts.pad_count, 0)
+        : 0;
+  if (count <= 0) return null;
+
+  return Math.max(1, Math.round((count / quantityPerUnit) * secondsPerUnit));
+}
+
 const toPositiveNumber = (value, fallback = 0) => {
   const n = toNumber(value, fallback);
   return n > 0 ? n : fallback;

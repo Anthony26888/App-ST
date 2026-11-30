@@ -993,6 +993,8 @@ function buildPayload({
       actual_total_seconds_per_pcs:
         process.actual_total_seconds_per_pcs,
       use_machine: process.use_machine ? 1 : 0,
+      work_type:
+        process.work_type || (process.use_machine ? 'MACHINE' : 'MANUAL'),
       standard_time_seconds: process.standard_time_seconds,
       overtime_seconds: Math.max(
         0,

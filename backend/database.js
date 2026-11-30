@@ -2214,6 +2214,8 @@ db.serialize(() => {
       shift_name TEXT,
       is_demo INTEGER DEFAULT 0,
       order_quantity INTEGER DEFAULT 0,
+      component_count INTEGER DEFAULT 0,
+      pad_count INTEGER DEFAULT 0,
       period_type TEXT DEFAULT 'DAY',
       production_date TEXT,
       shift_id INTEGER,
@@ -2254,6 +2256,14 @@ db.serialize(() => {
     `ALTER TABLE production_plans ADD COLUMN is_demo INTEGER DEFAULT 0`,
     () => {},
   );
+  db.run(
+    `ALTER TABLE production_plans ADD COLUMN component_count INTEGER DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plans ADD COLUMN pad_count INTEGER DEFAULT 0`,
+    () => {},
+  );
 
   db.run(`
     CREATE TABLE IF NOT EXISTS production_plan_departments (
@@ -2285,6 +2295,7 @@ db.serialize(() => {
       notes TEXT,
       standard_time_seconds REAL DEFAULT 0,
       use_machine INTEGER DEFAULT 0,
+      work_type TEXT DEFAULT 'MANUAL',
       created_at TEXT,
       updated_at TEXT,
       FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
@@ -2299,6 +2310,16 @@ db.serialize(() => {
   );
   db.run(
     `ALTER TABLE production_plan_processes ADD COLUMN overtime_seconds REAL DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_processes ADD COLUMN work_type TEXT DEFAULT 'MANUAL'`,
+    () => {},
+  );
+  db.run(
+    `UPDATE production_plan_processes
+     SET work_type = 'MACHINE'
+     WHERE use_machine = 1 AND (work_type IS NULL OR work_type = 'MANUAL')`,
     () => {},
   );
 
@@ -2490,6 +2511,10 @@ db.serialize(() => {
       keywords TEXT,
       description TEXT,
       department_id INTEGER,
+      time_unit TEXT,
+      quantity_type TEXT,
+      quantity_per_unit REAL,
+      work_type TEXT DEFAULT 'MANUAL',
       is_active INTEGER DEFAULT 1,
       created_at TEXT,
       updated_at TEXT
@@ -2498,6 +2523,22 @@ db.serialize(() => {
 
   db.run(
     `ALTER TABLE production_job_items ADD COLUMN department_id INTEGER`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_job_items ADD COLUMN time_unit TEXT`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_job_items ADD COLUMN quantity_type TEXT`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_job_items ADD COLUMN quantity_per_unit REAL`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_job_items ADD COLUMN work_type TEXT DEFAULT 'MANUAL'`,
     () => {},
   );
 

@@ -171,6 +171,130 @@ async function findOrCreateJobItem(name, departmentId) {
   return created.lastID;
 }
 
+const THROUGHPUT_TIME_UNITS = {
+  HOUR: 3600,
+  MINUTE: 60,
+  SECOND: 1,
+};
+const THROUGHPUT_QUANTITY_TYPES = new Set(["COMPONENT", "PAD"]);
+const JOB_WORK_TYPES = new Set(["MANUAL", "MACHINE", "PREPARATION"]);
+
+function validateWorkType(value) {
+  const workType = text(value).toUpperCase();
+  if (workType && !JOB_WORK_TYPES.has(workType)) {
+    return "Hình thức chỉ nhận Thủ công/Sử dụng máy/Chuẩn bị";
+  }
+  return null;
+}
+
+function normalizeWorkType(value, fallback = "MANUAL") {
+  const workType = text(value).toUpperCase();
+  return JOB_WORK_TYPES.has(workType) ? workType : fallback;
+}
+
+function validateThroughputFields(body) {
+  const unit = text(body.time_unit).toUpperCase();
+  const quantityType = text(body.quantity_type).toUpperCase();
+  if (unit && !THROUGHPUT_TIME_UNITS[unit]) {
+    return "Đơn vị thời gian chỉ nhận Giờ/Phút/Giây";
+  }
+  if (quantityType && !THROUGHPUT_QUANTITY_TYPES.has(quantityType)) {
+    return "Loại năng suất chỉ nhận Linh kiện/Pad";
+  }
+  if (
+    body.quantity_per_unit !== undefined &&
+    body.quantity_per_unit !== null &&
+    body.quantity_per_unit !== "" &&
+    toNumber(body.quantity_per_unit, 0) <= 0
+  ) {
+    return "Số lượng năng suất phải lớn hơn 0";
+  }
+  return null;
+}
+
+function normalizeThroughputFields(body, before = {}) {
+  const unit = text(
+    body.time_unit !== undefined ? body.time_unit : before.time_unit,
+  ).toUpperCase();
+  const quantityType = text(
+    body.quantity_type !== undefined
+      ? body.quantity_type
+      : before.quantity_type,
+  ).toUpperCase();
+  const rawQuantity =
+    body.quantity_per_unit !== undefined
+      ? body.quantity_per_unit
+      : before.quantity_per_unit;
+  const quantity = toPositiveOrNull(rawQuantity);
+  if (!unit || !quantityType || !quantity) {
+    return { time_unit: null, quantity_type: null, quantity_per_unit: null };
+  }
+  return {
+    time_unit: unit,
+    quantity_type: quantityType,
+    quantity_per_unit: quantity,
+  };
+}
+
+async function findJobItemByName(name) {
+  const cleanName = text(name);
+  if (!cleanName) return null;
+  return get(
+    `SELECT * FROM production_job_items
+     WHERE LOWER(name) = LOWER(?)
+     ORDER BY is_active DESC, id ASC
+     LIMIT 1`,
+    [cleanName],
+  );
+}
+
+async function resolveThroughputSeconds(jobName, componentCount, padCount) {
+  const job = await findJobItemByName(jobName);
+  if (!job) return null;
+  const secondsPerUnit = THROUGHPUT_TIME_UNITS[text(job.time_unit).toUpperCase()];
+  const quantityPerUnit = toPositiveOrNull(job.quantity_per_unit);
+  const quantityType = text(job.quantity_type).toUpperCase();
+  if (!secondsPerUnit || !quantityPerUnit) return null;
+
+  const count =
+    quantityType === "COMPONENT"
+      ? toPositiveOrNull(componentCount)
+      : quantityType === "PAD"
+        ? toPositiveOrNull(padCount)
+        : null;
+  if (!count) return null;
+
+  return Math.max(1, Math.round((count / quantityPerUnit) * secondsPerUnit));
+}
+
+function scaleStationsToTotal(stations, totalSeconds) {
+  const rows = Array.isArray(stations)
+    ? stations.map((station) => ({ ...station }))
+    : [];
+  if (!rows.length) return rows;
+
+  const currentTotal = rows.reduce(
+    (sum, station) =>
+      sum + Math.max(0, toNumber(station.standard_time_seconds, 0)),
+    0,
+  );
+  const target = Math.max(0, toNumber(totalSeconds, 0));
+  if (currentTotal <= 0) {
+    const share = target / rows.length;
+    return rows.map((station) => ({
+      ...station,
+      standard_time_seconds: round2(share),
+    }));
+  }
+  const factor = target / currentTotal;
+  return rows.map((station) => ({
+    ...station,
+    standard_time_seconds: round2(
+      Math.max(0, toNumber(station.standard_time_seconds, 0)) * factor,
+    ),
+  }));
+}
+
 async function findOrCreateStation(processId, payload = {}) {
   const name = text(payload.name);
   if (!name) return null;
@@ -810,7 +934,7 @@ async function insertPlanProcesses(
   planId,
   processList,
   targetQuantity,
-  { effectiveTakt = 0 } = {},
+  { effectiveTakt = 0, componentCount = 0, padCount = 0 } = {},
 ) {
   for (let index = 0; index < (processList || []).length; index += 1) {
     const item = processList[index] || {};
@@ -832,15 +956,26 @@ async function insertPlanProcesses(
     );
     const manualManpower = toIntOrNull(item.manual_manpower);
     const actualTotal = toPositiveOrNull(item.actual_total_seconds_per_pcs);
-    const useMachine = Number(item.use_machine) === 1 ? 1 : 0;
+    const job = await findJobItemByName(master.name);
+    const explicitWorkType =
+      item.work_type || (Number(item.use_machine) === 1 ? "MACHINE" : null);
+    const workType = normalizeWorkType(explicitWorkType || job?.work_type);
+    const useMachine = workType === "MACHINE" ? 1 : 0;
+    const throughputSeconds = await resolveThroughputSeconds(
+      master.name,
+      componentCount,
+      padCount,
+    );
+    const standardTimeSeconds =
+      throughputSeconds ?? Math.max(0, toNumber(item.standard_time_seconds, 0));
 
     const created = await run(
       `INSERT INTO production_plan_processes
        (plan_id, process_id, department_id, sequence, planned_quantity,
         manual_manpower, actual_total_seconds_per_pcs, notes,
-        standard_time_seconds, use_machine, overtime_seconds,
+        standard_time_seconds, use_machine, work_type, overtime_seconds,
         created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         planId,
         processId,
@@ -850,8 +985,9 @@ async function insertPlanProcesses(
         manualManpower,
         actualTotal,
         text(item.notes),
-        Math.max(0, toNumber(item.standard_time_seconds, 0)),
+        standardTimeSeconds,
         useMachine,
+        workType,
         Math.max(0, toNumber(item.overtime_seconds, 0)),
         nowIso(),
         nowIso(),
@@ -872,10 +1008,7 @@ async function insertPlanProcesses(
     if (useMachine) {
       const stationName =
         text(item.name) || text(master.name) || "Công đoạn";
-      let totalSeconds = Math.max(
-        0,
-        toNumber(item.standard_time_seconds, 0),
-      );
+      let totalSeconds = standardTimeSeconds;
       let referenceSeconds = totalSeconds;
 
       if (masterStations.length && totalSeconds <= 0) {
@@ -928,12 +1061,8 @@ async function insertPlanProcesses(
     } else {
       // Công đoạn chưa có trạm master → tạo 1 trạm từ TG nhập tay, AI hoặc định mức mặc định
       if (!masterStations.length) {
-        const manualSeconds = Math.max(
-          0,
-          toNumber(item.standard_time_seconds, 0),
-        );
-        let seconds = manualSeconds;
-        let referenceSeconds = manualSeconds;
+        let seconds = standardTimeSeconds;
+        let referenceSeconds = standardTimeSeconds;
         const stationName = text(item.name) || "Công đoạn";
 
         if (seconds <= 0) {
@@ -1010,7 +1139,10 @@ async function insertPlanProcesses(
     // Ghi trạm ở mức master (1 dòng / trạm master).
     // Việc tách trạm theo Takt thực hiện động trong calculation engine
     // để đổi Target/thời gian là tự chia lại ngay.
-    const finalStations = sourceStations;
+    const finalStations =
+      throughputSeconds != null
+        ? scaleStationsToTotal(sourceStations, throughputSeconds)
+        : sourceStations;
     let sequence = 1;
     for (const station of finalStations) {
       await insertPlanStation(
@@ -1328,6 +1460,8 @@ module.exports = (io) => ({
       const orderId = toIntOrNull(body.order_id);
       const order = await getOrderSnapshot(orderId);
       const targetQuantity = Math.max(0, toNumber(body.target_quantity, 0));
+      const componentCount = Math.max(0, toNumber(body.component_count, 0));
+      const padCount = Math.max(0, toNumber(body.pad_count, 0));
       const gross = Math.max(0, toNumber(body.gross_available_seconds, 0));
       const breakSeconds = Math.max(0, toNumber(body.break_seconds, 0));
       const nonProduction = Math.max(
@@ -1348,12 +1482,12 @@ module.exports = (io) => ({
         const created = await run(
           `INSERT INTO production_plans
            (plan_code, order_id, order_code, product_name, customer_name,
-            order_name, shift_name, order_quantity,
+            order_name, shift_name, order_quantity, component_count, pad_count,
             period_type, production_date, shift_id, target_quantity, basis_mode,
             gross_available_seconds, break_seconds, planned_nonproduction_seconds,
             net_available_seconds, efficiency_percent, status, feasibility_status,
             created_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                    ?, ?, ?, ?, ?,
                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
@@ -1364,7 +1498,10 @@ module.exports = (io) => ({
             text(body.customer_name, order?.customer_name || ""),
             text(body.order_name, order?.product_name || ""),
             text(body.shift_name),
-            Math.max(0, toNumber(body.order_quantity, order?.order_quantity || 0)),            text(body.period_type, "DAY").toUpperCase() === "SHIFT" ? "SHIFT" : "DAY",
+            Math.max(0, toNumber(body.order_quantity, order?.order_quantity || 0)),
+            componentCount,
+            padCount,
+            text(body.period_type, "DAY").toUpperCase() === "SHIFT" ? "SHIFT" : "DAY",
             productionDate,
             toIntOrNull(body.shift_id),
             targetQuantity,
@@ -1386,6 +1523,8 @@ module.exports = (io) => ({
         await replacePlanDepartments(planId, body.departments);
         await insertPlanProcesses(planId, body.processes, targetQuantity, {
           effectiveTakt: effectiveTaktOf(netAvailable, targetQuantity, efficiency),
+          componentCount,
+          padCount,
         });
         await run("COMMIT");
       } catch (error) {
@@ -1436,6 +1575,8 @@ module.exports = (io) => ({
       const productionDate =
         formatDateLocal(merged.production_date) || before.plan.production_date;
       const targetQuantity = Math.max(0, toNumber(merged.target_quantity, 0));
+      const componentCount = Math.max(0, toNumber(merged.component_count, 0));
+      const padCount = Math.max(0, toNumber(merged.pad_count, 0));
       const orderId = toIntOrNull(merged.order_id);
       const order = await getOrderSnapshot(orderId);
       const gross = Math.max(0, toNumber(merged.gross_available_seconds, 0));
@@ -1466,14 +1607,15 @@ module.exports = (io) => ({
       await run("BEGIN IMMEDIATE");
       try {
         await run(
-          `UPDATE production_plans
-           SET order_id = ?, order_code = ?, product_name = ?,
-               customer_name = ?, order_name = ?, shift_name = ?, order_quantity = ?,
-               period_type = ?, production_date = ?, shift_id = ?, target_quantity = ?,
-               basis_mode = ?, gross_available_seconds = ?, break_seconds = ?,
-               planned_nonproduction_seconds = ?, net_available_seconds = ?,
-               efficiency_percent = ?, updated_at = ?
-           WHERE id = ?`,
+           `UPDATE production_plans
+            SET order_id = ?, order_code = ?, product_name = ?,
+                customer_name = ?, order_name = ?, shift_name = ?, order_quantity = ?,
+                component_count = ?, pad_count = ?,
+                period_type = ?, production_date = ?, shift_id = ?, target_quantity = ?,
+                basis_mode = ?, gross_available_seconds = ?, break_seconds = ?,
+                planned_nonproduction_seconds = ?, net_available_seconds = ?,
+                efficiency_percent = ?, updated_at = ?
+            WHERE id = ?`,
           [
             orderId,
             text(merged.order_code, order?.order_code || before.plan.order_code || ""),
@@ -1491,6 +1633,8 @@ module.exports = (io) => ({
                 order?.order_quantity || before.plan.order_quantity || 0,
               ),
             ),
+            componentCount,
+            padCount,
             String(merged.period_type || "DAY").toUpperCase() === "SHIFT"
               ? "SHIFT"
               : "DAY",
@@ -1533,6 +1677,8 @@ module.exports = (io) => ({
                 targetQuantity,
                 efficiency,
               ),
+              componentCount,
+              padCount,
             },
           );
         }
@@ -1711,6 +1857,16 @@ module.exports = (io) => ({
       const body = req.body || {};
       const invalid = validateMasterFields(body, { label: "nghiệp vụ" });
       if (invalid) return res.status(400).json({ error: invalid });
+      const throughputError = validateThroughputFields(body);
+      if (throughputError) {
+        return res.status(400).json({ error: throughputError });
+      }
+      const workTypeError = validateWorkType(body.work_type);
+      if (workTypeError) {
+        return res.status(400).json({ error: workTypeError });
+      }
+      const throughput = normalizeThroughputFields(body);
+      const workType = normalizeWorkType(body.work_type, "MANUAL");
       const code = text(body.code).toUpperCase();
       if (await ensureUniqueCode("production_job_items", code)) {
         return res.status(409).json({ error: "Mã nghiệp vụ đã tồn tại" });
@@ -1727,15 +1883,20 @@ module.exports = (io) => ({
       }
       const created = await run(
         `INSERT INTO production_job_items
-         (code, name, keywords, description, department_id, is_active,
+         (code, name, keywords, description, department_id,
+          time_unit, quantity_type, quantity_per_unit, work_type, is_active,
           created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           code,
           text(body.name),
           text(body.keywords),
           text(body.description),
           departmentId,
+          throughput.time_unit,
+          throughput.quantity_type,
+          throughput.quantity_per_unit,
+          workType,
           toNumber(body.is_active, 1) ? 1 : 0,
           nowIso(),
           nowIso(),
@@ -1763,6 +1924,16 @@ module.exports = (io) => ({
         { label: "nghiệp vụ" },
       );
       if (invalid) return res.status(400).json({ error: invalid });
+      const throughputError = validateThroughputFields(body);
+      if (throughputError) {
+        return res.status(400).json({ error: throughputError });
+      }
+      const workTypeError = validateWorkType(body.work_type);
+      if (workTypeError) {
+        return res.status(400).json({ error: workTypeError });
+      }
+      const throughput = normalizeThroughputFields(body, before);
+      const workType = normalizeWorkType(body.work_type, before.work_type);
       const code = text(body.code, before.code).toUpperCase();
       if (await ensureUniqueCode("production_job_items", code, id)) {
         return res.status(409).json({ error: "Mã nghiệp vụ đã tồn tại" });
@@ -1783,7 +1954,9 @@ module.exports = (io) => ({
       await run(
         `UPDATE production_job_items
          SET code = ?, name = ?, keywords = ?, description = ?,
-             department_id = ?, is_active = ?, updated_at = ?
+             department_id = ?, time_unit = ?, quantity_type = ?,
+             quantity_per_unit = ?, work_type = ?, is_active = ?,
+             updated_at = ?
          WHERE id = ?`,
         [
           code,
@@ -1791,6 +1964,10 @@ module.exports = (io) => ({
           text(body.keywords, before.keywords),
           text(body.description, before.description),
           departmentId,
+          throughput.time_unit,
+          throughput.quantity_type,
+          throughput.quantity_per_unit,
+          workType,
           toNumber(body.is_active, before.is_active) ? 1 : 0,
           nowIso(),
           id,

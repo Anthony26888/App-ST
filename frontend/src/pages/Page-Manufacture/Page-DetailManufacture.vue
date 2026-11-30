@@ -1,10 +1,7 @@
 <template>
   <div class="manufacture-detail">
     <v-card variant="text">
-      <PageHeader
-        back-to="/san-xuat"
-        :crumbs="headerCrumbs"
-      >
+      <PageHeader back-to="/san-xuat" :crumbs="headerCrumbs">
         <template #actions>
           <ButtonDownload
             title="Tải báo cáo"
@@ -114,406 +111,438 @@
           </v-tooltip>
         </div>
         <v-expand-transition>
-        <div v-show="Detail_Popup_Card" class="mt-6">
-          <v-card class="rounded-xl border" elevation="0">
-            <v-card-title class="d-flex align-center pa-4 bg-surface border-b">
-              <v-avatar color="primary" variant="tonal" size="32" class="me-3">
-                <v-icon icon="mdi-information" size="20"></v-icon>
-              </v-avatar>
-              <span class="text-h6 font-weight-bold"
-                >Chi tiết công đoạn sản xuất</span
+          <div v-show="Detail_Popup_Card" class="mt-6">
+            <v-card class="rounded-xl border" elevation="0">
+              <v-card-title
+                class="d-flex align-center pa-4 bg-surface border-b"
               >
-            </v-card-title>
-            <v-card-text class="pa-6">
-              <v-row>
-                <v-col cols="12" :md="isTwoSideStage ? 4 : 6">
-                  <div class="mb-4">
-                    <div class="text-overline text-medium-emphasis mb-1">
-                      Công đoạn
+                <v-avatar
+                  color="primary"
+                  variant="tonal"
+                  size="32"
+                  class="me-3"
+                >
+                  <v-icon icon="mdi-information" size="20"></v-icon>
+                </v-avatar>
+                <span class="text-h6 font-weight-bold"
+                  >Chi tiết công đoạn sản xuất</span
+                >
+              </v-card-title>
+              <v-card-text class="pa-6">
+                <v-row>
+                  <v-col cols="12" :md="isTwoSideStage ? 4 : 6">
+                    <div class="mb-4">
+                      <div class="text-overline text-medium-emphasis mb-1">
+                        Công đoạn
+                      </div>
+                      <h2 class="text-h4 font-weight-bold text-primary">
+                        {{ selectedTitle }}
+                      </h2>
                     </div>
-                    <h2 class="text-h4 font-weight-bold text-primary">
-                      {{ selectedTitle }}
-                    </h2>
-                  </div>
-                  <v-divider class="mb-4"></v-divider>
-                  <v-row dense>
-                    <template v-if="isTwoSideStage">
-                    <v-col cols="6">
-                      <v-card
-                        class="pa-4 rounded-xl border"
-                        elevation="0"
-                        color="surface-light"
-                      >
-                        <div class="d-flex align-center">
-                          <v-avatar
-                            color="info"
-                            variant="tonal"
-                            size="40"
-                            class="me-3"
-                          >
-                            <v-icon size="24">mdi-arrow-collapse-up</v-icon>
-                          </v-avatar>
-                          <div>
-                            <div
-                              class="text-medium-emphasis text-caption font-weight-medium"
-                            >
-                              Top
-                            </div>
-                            <div class="text-h6 font-weight-bold">
-                              {{ totalPassTop || 0 }}
-                            </div>
-                          </div>
-                        </div>
-                      </v-card>
-                    </v-col>
-
-                    <v-col cols="6">
-                      <v-card
-                        class="pa-4 rounded-xl border"
-                        elevation="0"
-                        color="surface-light"
-                      >
-                        <div class="d-flex align-center">
-                          <v-avatar
-                            color="error"
-                            variant="tonal"
-                            size="40"
-                            class="me-3"
-                          >
-                            <v-icon size="24">mdi-arrow-collapse-down</v-icon>
-                          </v-avatar>
-                          <div>
-                            <div
-                              class="text-medium-emphasis text-caption font-weight-medium"
-                            >
-                              Bottom
-                            </div>
-                            <div class="text-h6 font-weight-bold">
-                              {{ totalPassBottom || 0 }}
-                            </div>
-                          </div>
-                        </div>
-                      </v-card>
-                    </v-col>
-                    </template>
-                    <template v-else>
-                    <v-col cols="6">
-                      <v-card
-                        class="pa-4 rounded-xl border"
-                        elevation="0"
-                        color="surface-light"
-                      >
-                        <div class="d-flex align-center">
-                          <v-avatar
-                            color="success"
-                            variant="tonal"
-                            size="40"
-                            class="me-3"
-                          >
-                            <v-icon size="24">mdi-check-circle</v-icon>
-                          </v-avatar>
-                          <div>
-                            <div
-                              class="text-medium-emphasis text-caption font-weight-medium"
-                            >
-                              Tổng Pass
-                            </div>
-                            <div class="text-h6 font-weight-bold">
-                              {{ passTotal || 0 }}
-                            </div>
-                          </div>
-                        </div>
-                      </v-card>
-                    </v-col>
-
-                    <v-col cols="6">
-                      <v-card
-                        class="pa-4 rounded-xl border"
-                        elevation="0"
-                        color="surface-light"
-                      >
-                        <div class="d-flex align-center">
-                          <v-avatar
-                            color="warning"
-                            variant="tonal"
-                            size="40"
-                            class="me-3"
-                          >
-                            <v-icon size="24">mdi-timer-sand</v-icon>
-                          </v-avatar>
-                          <div>
-                            <div
-                              class="text-medium-emphasis text-caption font-weight-medium"
-                            >
-                              Còn lại
-                            </div>
-                            <div class="text-h6 font-weight-bold">
-                              {{ totalInput - passTotal }}
-                            </div>
-                          </div>
-                        </div>
-                      </v-card>
-                    </v-col>
-                    </template>
-                  </v-row>
-                </v-col>
-                <v-col
-                  cols="12"
-                  :md="isTwoSideStage ? 3 : 6"
-                  class="d-flex flex-column align-center justify-center"
-                >
-                  <v-pie
-                    title="Biểu đồ phần trăm số lượng"
-                    animation
-                    :legend="{
-                      position: 'bottom',
-                    }"
-                    :tooltip="{ subtitleFormat: '[value]%' }"
-                    reveal
-                    gap="2"
-                    inner-cut="70"
-                    item-key="key"
-                    rounded="2"
-                    hide-slice
-                    :items="pieData"
-                    :size="268"
-                  >
-                    <template v-slot:center>
-                      <div class="text-center">
-                        <div class="text-h4 text-success font-weight-bold">
-                          {{ passTotal }}
-                          <span style="font-size: 14px">pcs</span>
-                        </div>
-                        <div class="opacity-70 mt-1 mb-n1">Tổng Pass</div>
-                      </div>
-                    </template>
-                  </v-pie>
-
-                  <div class="h-0">
-                    <svg
-                      height="0"
-                      version="1.1"
-                      width="0"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <defs>
-                        <pattern
-                          id="pattern-0"
-                          height="20"
-                          patternTransform="rotate(145) scale(.2)"
-                          patternUnits="userSpaceOnUse"
-                          width="20"
-                        >
-                          <path
-                            d="M0 10h20zm0 20h20zm0 20h20zm0 20h20z"
-                            fill="none"
-                            stroke="rgb(var(--v-theme-surface))"
-                            stroke-width="3"
-                          />
-                        </pattern>
-                      </defs>
-                    </svg>
-                  </div>
-                </v-col>
-                <v-col
-                  v-if="isTwoSideStage"
-                  cols="12"
-                  md="5"
-                  class="d-flex flex-column align-center justify-center"
-                >
-                  <v-pie
-                    title="Biểu đồ phần trăm Top và Bottom"
-                    animation
-                    :legend="{
-                      position: 'bottom',
-                    }"
-                    :tooltip="{ subtitleFormat: '[value]%' }"
-                    reveal
-                    gap="2"
-                    inner-cut="70"
-                    item-key="key"
-                    rounded="2"
-                    hide-slice
-                    :items="pieDataTopBottom"
-                    :size="268"
-                  >
-                    <template v-slot:center>
-                      <div class="text-center">
-                        <div class="text-h4 text-info font-weight-bold">
-                          {{ totalPassTop || 0 }}
-                          <span style="font-size: 14px">pcs</span>
-                        </div>
-                        <v-divider :thickness="1"></v-divider>
-                        <div class="text-h4 text-red font-weight-bold">
-                          {{ totalPassBottom || 0 }}
-                          <span style="font-size: 14px">pcs</span>
-                        </div>
-                      </div>
-                    </template>
-                  </v-pie>
-                </v-col>
-              </v-row>
-            </v-card-text>
-          </v-card>
-          <v-card class="rounded-xl border mt-5" elevation="0">
-            <v-card-title class="d-flex align-center pa-4 bg-surface border-b">
-              <v-avatar color="primary" variant="tonal" size="32" class="me-3">
-                <v-icon icon="mdi-book-multiple" size="20"></v-icon>
-              </v-avatar>
-              <span class="text-h6 font-weight-bold">Kế hoạch sản xuất</span>
-              <v-spacer></v-spacer>
-              <ButtonAdd label="Thêm" class="mr-2" @click="DialogAdd = true" />
-            </v-card-title>
-            <v-card-text>
-              <v-row>
-                <v-col cols="12">
-                  <v-card variant="elevated" elevation="0" class="rounded-xl">
-                    <AppDataTable
-                      :group-by="groupBy"
-                      :headers="HeadersHistory"
-                      :items="
-                        history.filter((item) => item.Type === selectedTitle)
-                      "
-                      class="bg-transparent"
-                      v-model:page="pageDetail"
-                      v-model:items-per-page="itemsPerPageDetail"
-                    >
-                      <template
-                        v-slot:group-header="{
-                          item,
-                          columns,
-                          toggleGroup,
-                          isGroupOpen,
-                        }"
-                      >
-                        <tr>
-                          <td
-                            :colspan="columns.length"
-                            class="cursor-pointer"
-                            v-ripple
-                            @click="toggleGroup(item)"
+                    <v-divider class="mb-4"></v-divider>
+                    <v-row dense>
+                      <template v-if="isTwoSideStage">
+                        <v-col cols="6">
+                          <v-card
+                            class="pa-4 rounded-xl border"
+                            elevation="0"
+                            color="surface-light"
                           >
                             <div class="d-flex align-center">
-                              <v-btn
-                                :icon="isGroupOpen(item) ? '$expand' : '$next'"
-                                color="medium-emphasis"
-                                density="comfortable"
-                                size="small"
-                                variant="text"
-                              ></v-btn>
-
-                              <span class="ms-4 font-weight-bold text-primary"
-                                >{{ item.value }} ({{
-                                  item.items.length
-                                }})</span
+                              <v-avatar
+                                color="info"
+                                variant="tonal"
+                                size="40"
+                                class="me-3"
                               >
-                              <v-spacer></v-spacer>
-                              <v-tooltip text="Thêm" location="top">
-                                <template v-slot:activator="{ props }">
-                                  <v-btn
-                                    icon="mdi-plus"
-                                    size="small"
-                                    variant="text"
-                                    color="primary"
-                                    v-bind="props"
-                                    @click="GetItemCategory(item.items[0].raw)"
-                                  />
-                                </template>
-                              </v-tooltip>
+                                <v-icon size="24">mdi-arrow-collapse-up</v-icon>
+                              </v-avatar>
+                              <div>
+                                <div
+                                  class="text-medium-emphasis text-caption font-weight-medium"
+                                >
+                                  Top
+                                </div>
+                                <div class="text-h6 font-weight-bold">
+                                  {{ totalPassTop || 0 }}
+                                </div>
+                              </div>
                             </div>
-                          </td>
-                        </tr>
-                      </template>
+                          </v-card>
+                        </v-col>
 
-                      <template #[`item.id`]="{ item }">
-                        <div class="d-flex gap-2">
-                          <v-btn
-                            icon="mdi-progress-check"
-                            color="success"
-                            size="small"
-                            variant="text"
-                            @click="
-                              DialogComplete = true;
-                              GetItemOutput(item);
-                            "
-                          />
-                          <ButtonEdit @click="GetItem(item)" />
+                        <v-col cols="6">
+                          <v-card
+                            class="pa-4 rounded-xl border"
+                            elevation="0"
+                            color="surface-light"
+                          >
+                            <div class="d-flex align-center">
+                              <v-avatar
+                                color="error"
+                                variant="tonal"
+                                size="40"
+                                class="me-3"
+                              >
+                                <v-icon size="24"
+                                  >mdi-arrow-collapse-down</v-icon
+                                >
+                              </v-avatar>
+                              <div>
+                                <div
+                                  class="text-medium-emphasis text-caption font-weight-medium"
+                                >
+                                  Bottom
+                                </div>
+                                <div class="text-h6 font-weight-bold">
+                                  {{ totalPassBottom || 0 }}
+                                </div>
+                              </div>
+                            </div>
+                          </v-card>
+                        </v-col>
+                      </template>
+                      <template v-else>
+                        <v-col cols="6">
+                          <v-card
+                            class="pa-4 rounded-xl border"
+                            elevation="0"
+                            color="surface-light"
+                          >
+                            <div class="d-flex align-center">
+                              <v-avatar
+                                color="success"
+                                variant="tonal"
+                                size="40"
+                                class="me-3"
+                              >
+                                <v-icon size="24">mdi-check-circle</v-icon>
+                              </v-avatar>
+                              <div>
+                                <div
+                                  class="text-medium-emphasis text-caption font-weight-medium"
+                                >
+                                  Tổng Pass
+                                </div>
+                                <div class="text-h6 font-weight-bold">
+                                  {{ passTotal || 0 }}
+                                </div>
+                              </div>
+                            </div>
+                          </v-card>
+                        </v-col>
+
+                        <v-col cols="6">
+                          <v-card
+                            class="pa-4 rounded-xl border"
+                            elevation="0"
+                            color="surface-light"
+                          >
+                            <div class="d-flex align-center">
+                              <v-avatar
+                                color="warning"
+                                variant="tonal"
+                                size="40"
+                                class="me-3"
+                              >
+                                <v-icon size="24">mdi-timer-sand</v-icon>
+                              </v-avatar>
+                              <div>
+                                <div
+                                  class="text-medium-emphasis text-caption font-weight-medium"
+                                >
+                                  Còn lại
+                                </div>
+                                <div class="text-h6 font-weight-bold">
+                                  {{ totalInput - passTotal }}
+                                </div>
+                              </div>
+                            </div>
+                          </v-card>
+                        </v-col>
+                      </template>
+                    </v-row>
+                  </v-col>
+                  <v-col
+                    cols="12"
+                    :md="isTwoSideStage ? 3 : 6"
+                    class="d-flex flex-column align-center justify-center"
+                  >
+                    <v-pie
+                      title="Biểu đồ phần trăm số lượng"
+                      animation
+                      :legend="{
+                        position: 'bottom',
+                      }"
+                      :tooltip="{ subtitleFormat: '[value]%' }"
+                      reveal
+                      gap="2"
+                      inner-cut="70"
+                      item-key="key"
+                      rounded="2"
+                      hide-slice
+                      :items="pieData"
+                      :size="268"
+                    >
+                      <template v-slot:center>
+                        <div class="text-center">
+                          <div class="text-h4 text-success font-weight-bold">
+                            {{ passTotal }}
+                            <span style="font-size: 14px">pcs</span>
+                          </div>
+                          <div class="opacity-70 mt-1 mb-n1">Tổng Pass</div>
                         </div>
                       </template>
+                    </v-pie>
 
-                      <template #[`item.Note`]="{ item }">
-                        <v-chip
-                          v-if="item?.Line_SMT"
-                          :color="
-                            item.Line_SMT === 'Line 1' ? 'brown' : 'deep-orange'
-                          "
-                          size="small"
-                          variant="tonal"
-                          class="ms-2"
-                        >
-                          {{ item.Line_SMT }}
-                        </v-chip>
-                        {{ item.Note }}
-                      </template>
-
-                      <template #[`item.Quantity_Plan`]="{ item }">
-                        <v-chip color="primary" variant="tonal" size="small">{{
-                          item.Quantity_Plan
-                        }}</v-chip>
-                      </template>
-
-                      <template #[`item.Quantity_Real`]="{ item }">
-                        <v-chip color="success" variant="tonal" size="small">{{
-                          item.Quantity_Real
-                        }}</v-chip>
-                      </template>
-
-                      <template #[`item.Percent`]="{ item }">
-                        <v-progress-linear
-                          v-model="item.Percent"
-                          height="25"
-                          color="success"
-                          rounded
-                          class="rounded-lg"
-                        >
-                          <strong
-                            >{{
-                              Number.parseFloat(item.Percent).toFixed(1)
-                            }}%</strong
+                    <div class="h-0">
+                      <svg
+                        height="0"
+                        version="1.1"
+                        width="0"
+                        xmlns="http://www.w3.org/2000/svg"
+                      >
+                        <defs>
+                          <pattern
+                            id="pattern-0"
+                            height="20"
+                            patternTransform="rotate(145) scale(.2)"
+                            patternUnits="userSpaceOnUse"
+                            width="20"
                           >
-                        </v-progress-linear>
-                      </template>
-                      <template #no-data>
-                        <div class="app-empty-state text-center">
-                          <div class="text-body-1 text-medium-emphasis mb-3">
-                            Chưa có kế hoạch cho công đoạn này
+                            <path
+                              d="M0 10h20zm0 20h20zm0 20h20zm0 20h20z"
+                              fill="none"
+                              stroke="rgb(var(--v-theme-surface))"
+                              stroke-width="3"
+                            />
+                          </pattern>
+                        </defs>
+                      </svg>
+                    </div>
+                  </v-col>
+                  <v-col
+                    v-if="isTwoSideStage"
+                    cols="12"
+                    md="5"
+                    class="d-flex flex-column align-center justify-center"
+                  >
+                    <v-pie
+                      title="Biểu đồ phần trăm Top và Bottom"
+                      animation
+                      :legend="{
+                        position: 'bottom',
+                      }"
+                      :tooltip="{ subtitleFormat: '[value]%' }"
+                      reveal
+                      gap="2"
+                      inner-cut="70"
+                      item-key="key"
+                      rounded="2"
+                      hide-slice
+                      :items="pieDataTopBottom"
+                      :size="268"
+                    >
+                      <template v-slot:center>
+                        <div class="text-center">
+                          <div class="text-h4 text-info font-weight-bold">
+                            {{ totalPassTop || 0 }}
+                            <span style="font-size: 14px">pcs</span>
                           </div>
-                          <v-btn
+                          <v-divider :thickness="1"></v-divider>
+                          <div class="text-h4 text-red font-weight-bold">
+                            {{ totalPassBottom || 0 }}
+                            <span style="font-size: 14px">pcs</span>
+                          </div>
+                        </div>
+                      </template>
+                    </v-pie>
+                  </v-col>
+                </v-row>
+              </v-card-text>
+            </v-card>
+            <v-card class="rounded-xl border mt-5" elevation="0">
+              <v-card-title
+                class="d-flex align-center pa-4 bg-surface border-b"
+              >
+                <v-avatar
+                  color="primary"
+                  variant="tonal"
+                  size="32"
+                  class="me-3"
+                >
+                  <v-icon icon="mdi-book-multiple" size="20"></v-icon>
+                </v-avatar>
+                <span class="text-h6 font-weight-bold">Kế hoạch sản xuất</span>
+                <v-spacer></v-spacer>
+                <ButtonAdd
+                  label="Thêm"
+                  class="mr-2"
+                  @click="DialogAdd = true"
+                />
+              </v-card-title>
+              <v-card-text>
+                <v-row>
+                  <v-col cols="12">
+                    <v-card variant="elevated" elevation="0" class="rounded-xl">
+                      <AppDataTable
+                        :group-by="groupBy"
+                        :headers="HeadersHistory"
+                        :items="
+                          history.filter((item) => item.Type === selectedTitle)
+                        "
+                        class="bg-transparent"
+                        v-model:page="pageDetail"
+                        v-model:items-per-page="itemsPerPageDetail"
+                      >
+                        <template
+                          v-slot:group-header="{
+                            item,
+                            columns,
+                            toggleGroup,
+                            isGroupOpen,
+                          }"
+                        >
+                          <tr>
+                            <td
+                              :colspan="columns.length"
+                              class="cursor-pointer"
+                              v-ripple
+                              @click="toggleGroup(item)"
+                            >
+                              <div class="d-flex align-center">
+                                <v-btn
+                                  :icon="
+                                    isGroupOpen(item) ? '$expand' : '$next'
+                                  "
+                                  color="medium-emphasis"
+                                  density="comfortable"
+                                  size="small"
+                                  variant="text"
+                                ></v-btn>
+
+                                <span class="ms-4 font-weight-bold text-primary"
+                                  >{{ item.value }} ({{
+                                    item.items.length
+                                  }})</span
+                                >
+                                <v-spacer></v-spacer>
+                                <v-tooltip text="Thêm" location="top">
+                                  <template v-slot:activator="{ props }">
+                                    <v-btn
+                                      icon="mdi-plus"
+                                      size="small"
+                                      variant="text"
+                                      color="primary"
+                                      v-bind="props"
+                                      @click="
+                                        GetItemCategory(item.items[0].raw)
+                                      "
+                                    />
+                                  </template>
+                                </v-tooltip>
+                              </div>
+                            </td>
+                          </tr>
+                        </template>
+
+                        <template #[`item.id`]="{ item }">
+                          <div class="d-flex gap-2">
+                            <v-btn
+                              icon="mdi-progress-check"
+                              color="success"
+                              size="small"
+                              variant="text"
+                              @click="
+                                DialogComplete = true;
+                                GetItemOutput(item);
+                              "
+                            />
+                            <ButtonEdit @click="GetItem(item)" />
+                          </div>
+                        </template>
+
+                        <template #[`item.Note`]="{ item }">
+                          <v-chip
+                            v-if="item?.Line_SMT"
+                            :color="
+                              item.Line_SMT === 'Line 1'
+                                ? 'brown'
+                                : 'deep-orange'
+                            "
+                            size="small"
+                            variant="tonal"
+                            class="ms-2"
+                          >
+                            {{ item.Line_SMT }}
+                          </v-chip>
+                          {{ item.Note }}
+                        </template>
+
+                        <template #[`item.Quantity_Plan`]="{ item }">
+                          <v-chip
                             color="primary"
                             variant="tonal"
-                            prepend-icon="mdi-plus"
                             size="small"
-                            class="text-none"
-                            @click="DialogAdd = true"
+                            >{{ item.Quantity_Plan }}</v-chip
                           >
-                            Thêm kế hoạch
-                          </v-btn>
-                        </div>
-                      </template>
-                    </AppDataTable>
-                  </v-card>
-                </v-col>
-                <v-col cols="12">
-                  <LinePointChart
-                    title="Kết quả sản xuất theo ngày"
-                    :labels="days"
-                    :datasets="passDailyDatasets"
-                  />
-                </v-col>
-              </v-row>
-            </v-card-text>
-          </v-card>
-        </div>
+                        </template>
+
+                        <template #[`item.Quantity_Real`]="{ item }">
+                          <v-chip
+                            color="success"
+                            variant="tonal"
+                            size="small"
+                            >{{ item.Quantity_Real }}</v-chip
+                          >
+                        </template>
+
+                        <template #[`item.Percent`]="{ item }">
+                          <v-progress-linear
+                            v-model="item.Percent"
+                            height="25"
+                            color="success"
+                            rounded
+                            class="rounded-lg"
+                          >
+                            <strong
+                              >{{
+                                Number.parseFloat(item.Percent).toFixed(1)
+                              }}%</strong
+                            >
+                          </v-progress-linear>
+                        </template>
+                        <template #no-data>
+                          <div class="app-empty-state text-center">
+                            <div class="text-body-1 text-medium-emphasis mb-3">
+                              Chưa có kế hoạch cho công đoạn này
+                            </div>
+                            <v-btn
+                              color="primary"
+                              variant="tonal"
+                              prepend-icon="mdi-plus"
+                              size="small"
+                              class="text-none"
+                              @click="DialogAdd = true"
+                            >
+                              Thêm kế hoạch
+                            </v-btn>
+                          </div>
+                        </template>
+                      </AppDataTable>
+                    </v-card>
+                  </v-col>
+                  <v-col cols="12">
+                    <LinePointChart
+                      title="Kết quả sản xuất theo ngày"
+                      :labels="days"
+                      :datasets="passDailyDatasets"
+                    />
+                  </v-col>
+                </v-row>
+              </v-card-text>
+            </v-card>
+          </div>
         </v-expand-transition>
 
         <!-- Chart thống kê công đoạn -->
@@ -588,16 +617,16 @@
         <!-- Lịch sử sản xuất -->
         <v-card class="rounded-xl mt-5 border" elevation="0">
           <AppDataTable
-                      :virtual="false"
-                      :headers="HeadersHistoryPart"
-                      :items="filteredHistoryPart"
-                      :search="searchHistory"
-                      v-model:page="page"
-                      v-model:items-per-page="itemsPerPage"
-                      v-model:sort-by="historySort"
-                      class="bg-transparent"
-                      :loading="DialogLoading"
-                    >
+            :virtual="false"
+            :headers="HeadersHistoryPart"
+            :items="filteredHistoryPart"
+            :search="searchHistory"
+            v-model:page="page"
+            v-model:items-per-page="itemsPerPage"
+            v-model:sort-by="historySort"
+            class="bg-transparent"
+            :loading="DialogLoading"
+          >
             <template v-slot:top>
               <v-toolbar flat color="transparent" class="border-b px-2">
                 <v-toolbar-title class="d-flex align-center">
@@ -710,7 +739,8 @@
       v-model="DialogAdd"
       title="Thêm dữ liệu kế hoạch"
       icon="mdi-plus"
-      max-width="720" :fullscreen="mdAndDown"
+      max-width="720"
+      :fullscreen="mdAndDown"
     >
       <!-- FORM để nguyên -->
       <v-form ref="formRef" v-model="isFormValid">
@@ -818,7 +848,8 @@
       v-model="DialogEdit"
       title="Sửa dữ liệu kế hoạch"
       icon="mdi-pencil"
-      max-width="720" :fullscreen="mdAndDown"
+      max-width="720"
+      :fullscreen="mdAndDown"
     >
       <v-row>
         <v-col col="12" md="6">
@@ -889,8 +920,7 @@
         <ButtonDelete @delete="DialogRemove = true" />
         <v-spacer></v-spacer>
         <ButtonCancel @cancel="DialogEdit = false" />
-        <ButtonSave
-      :disabled="DialogLoading" @save="SaveEdit()" />
+        <ButtonSave :disabled="DialogLoading" @save="SaveEdit()" />
       </template>
     </BaseDialog>
 
@@ -899,7 +929,8 @@
       v-model="DialogComplete"
       title="Hoàn thành dữ liệu kế hoạch"
       icon="mdi-check-circle"
-      max-width="480" :fullscreen="mdAndDown"
+      max-width="480"
+      :fullscreen="mdAndDown"
     >
       <InputDate label="Ngày hoàn thành" v-model="Date_Complete" />
       <InputField
@@ -912,8 +943,7 @@
       <template #actions>
         <v-spacer />
         <ButtonCancel @cancel="DialogComplete = false" />
-        <ButtonSave
-      :disabled="DialogLoading" @save="CompleteItem()" />
+        <ButtonSave :disabled="DialogLoading" @save="CompleteItem()" />
       </template>
     </BaseDialog>
 
@@ -922,7 +952,8 @@
       v-model="DialogRemove"
       title="Xoá dữ liệu kế hoạch"
       icon="mdi-trash-can"
-      max-width="480" :fullscreen="mdAndDown"
+      max-width="480"
+      :fullscreen="mdAndDown"
     >
       Bạn có chắc chắn muốn xóa dữ liệu kế hoạch này?
       <template #actions>
@@ -937,7 +968,8 @@
       v-model="DialogRemoveHistory"
       title="Xoá lịch sử sản xuất"
       icon="mdi-trash-can"
-      max-width="480" :fullscreen="mdAndDown"
+      max-width="480"
+      :fullscreen="mdAndDown"
     >
       Bạn có chắc chắn muốn xóa bản ghi lịch sử này?
       <template #actions>
@@ -954,50 +986,42 @@
 </template>
 
 <script setup>
-import {
-  ref,
-  watch,
-  reactive,
-  computed,
-} from "vue";
-import axios from "axios";
-import { useRoute, useRouter } from "vue-router";
-import { useDisplay } from "vuetify";
-import InputSearch from "@/components/Input-Search.vue";
-import InputField from "@/components/Input-Field.vue";
-import ButtonDownload from "@/components/Button-Download.vue";
-import ButtonBack from "@/components/Button-Back.vue";
-import ButtonAdd from "@/components/Button-Add.vue";
-import ButtonEdit from "@/components/Button-Edit.vue";
-import ButtonDelete from "@/components/Button-Delete.vue";
-import ButtonCancel from "@/components/Button-Cancel.vue";
-import ButtonSave from "@/components/Button-Save.vue";
-import InputSelect from "@/components/Input-Select.vue";
-import InputTextarea from "@/components/Input-Textarea.vue";
-import SnackbarSuccess from "@/components/Snackbar-Success.vue";
-import SnackbarFailed from "@/components/Snackbar-Failed.vue";
-import Loading from "@/components/Loading.vue";
-import ProcessCard from "@/components/Card-Flow-Proccess.vue";
-import StackedBarChartSummary from "@/components/Chart-StackedBar-Summary.vue";
-import LinePointChart from "@/components/Chart-PointLine-Summary.vue";
-import ExcelJS from "exceljs";
-import { saveAs } from "file-saver";
-import CardStatistic from "@/components/Card-Statistic.vue";
-import BaseDialog from "@/components/BaseDialog.vue";
-import InputDate from "@/components/Input-Date.vue";
-import PageHeader from "@/components/Page-Header.vue";
-import AppDataTable from "@/components/App-DataTable.vue";
+import { ref, watch, reactive, computed } from 'vue';
+import axios from 'axios';
+import { useRoute, useRouter } from 'vue-router';
+import { useDisplay } from 'vuetify';
+import InputSearch from '@/components/Input-Search.vue';
+import InputField from '@/components/Input-Field.vue';
+import ButtonDownload from '@/components/Button-Download.vue';
+import ButtonBack from '@/components/Button-Back.vue';
+import ButtonAdd from '@/components/Button-Add.vue';
+import ButtonEdit from '@/components/Button-Edit.vue';
+import ButtonDelete from '@/components/Button-Delete.vue';
+import ButtonCancel from '@/components/Button-Cancel.vue';
+import ButtonSave from '@/components/Button-Save.vue';
+import InputSelect from '@/components/Input-Select.vue';
+import InputTextarea from '@/components/Input-Textarea.vue';
+import SnackbarSuccess from '@/components/Snackbar-Success.vue';
+import SnackbarFailed from '@/components/Snackbar-Failed.vue';
+import Loading from '@/components/Loading.vue';
+import ProcessCard from '@/components/Card-Flow-Proccess.vue';
+import StackedBarChartSummary from '@/components/Chart-StackedBar-Summary.vue';
+import LinePointChart from '@/components/Chart-PointLine-Summary.vue';
+import ExcelJS from 'exceljs';
+import { saveAs } from 'file-saver';
+import CardStatistic from '@/components/Card-Statistic.vue';
+import BaseDialog from '@/components/BaseDialog.vue';
+import InputDate from '@/components/Input-Date.vue';
+import PageHeader from '@/components/Page-Header.vue';
+import AppDataTable from '@/components/App-DataTable.vue';
 
 // Shared UI
-import { statusChip } from "@/utils/deliveryStatus.js";
+import { statusChip } from '@/utils/deliveryStatus.js';
 
 // ... existing imports ...
-import { useManufactureDetails } from "@/composables/Manufacture/useManufactureDetails";
-import { useManufacture } from "@/composables/Manufacture/useManufacture";
-import { useHistory } from "@/composables/Manufacture/useHistory";
-import { useHistoryPart } from "@/composables/Manufacture/useHistoryPart";
-import { useManufactureSummary } from "@/composables/Manufacture/useManufactureSummary";
-import { useManufactureRW } from "@/composables/Manufacture/useManufactureRW";
+import { useManufactureDetails } from '@/composables/Manufacture/useManufactureDetails';
+import { useHistory } from '@/composables/Manufacture/useHistory';
+import { useHistoryPart } from '@/composables/Manufacture/useHistoryPart';
 
 // ... existing refs and constants ...
 const Url = import.meta.env.VITE_API_URL;
@@ -1006,15 +1030,10 @@ const router = useRouter();
 const id = route.params.id;
 const typeFilter = ref(route.query.Type || null);
 
-const { manufactureDetails, connectionStatus } = useManufactureDetails(id);
-
-const { manufacture, manufactureFound, manufactureError, isConnected } =
-  useManufacture();
-const { historyPart, historyPartError } = useHistoryPart(id);
-const { manufactureSummary, refresh } = useManufactureSummary(id);
-const { manufactureRW, manufactureRWError } = useManufactureRW(id, typeFilter);
+const { manufactureDetails } = useManufactureDetails(id);
+const { historyPart } = useHistoryPart(id);
 const { history } = useHistory(id, typeFilter);
-const { mdAndDown, lgAndUp } = useDisplay();
+const { mdAndDown } = useDisplay();
 // Dialog
 const DialogSuccess = ref(false);
 const DialogLoading = ref(false);
@@ -1025,19 +1044,19 @@ const DialogRemove = ref(false);
 const DialogRemoveHistory = ref(false);
 const DialogSettingSMT = ref(false);
 const DialogComplete = ref(false);
-const MessageDialog = ref("");
-const MessageErrorDialog = ref("");
+const MessageDialog = ref('');
+const MessageErrorDialog = ref('');
 
 // Production statistics
-const NameManufacture = localStorage.getItem("ProductName");
+const NameManufacture = localStorage.getItem('ProductName');
 const NameOrder = ref(null);
 
 // Header 3 nấc: Sản xuất / <Tên plan> / <Tên đơn hàng>
 // (crumb đơn hàng chỉ hiện khi đã load xong để không có ô trống)
 const headerCrumbs = computed(() => {
   const crumbs = [
-    { title: "Sản xuất", to: "/San-xuat" },
-    { title: NameManufacture || "Chi tiết" },
+    { title: 'Sản xuất', to: '/San-xuat' },
+    { title: NameManufacture || 'Chi tiết' },
   ];
   if (NameOrder.value) crumbs.push({ title: NameOrder.value });
   return crumbs;
@@ -1052,20 +1071,20 @@ const totalInput = ref(0);
 const totalOutput = computed(() => {
   return (
     historyPart.value
-      .filter((item) => item.Source === "Thành phẩm")
+      .filter((item) => item.Source === 'Thành phẩm')
       .reduce((acc, item) => acc + item.Quantity, 0) || 0
   );
 });
 const PercentOutput = computed(() =>
-  Number(Number((totalOutput.value * 100) / totalInput.value).toFixed(1)),
+  Number(Number((totalOutput.value * 100) / totalInput.value).toFixed(1))
 );
 
 const PercentRemaining = computed(() => {
   if (!totalInput.value) return 0;
   return Number(
     Number(
-      ((totalInput.value - totalOutput.value) * 100) / totalInput.value,
-    ).toFixed(1),
+      ((totalInput.value - totalOutput.value) * 100) / totalInput.value
+    ).toFixed(1)
   );
 });
 
@@ -1076,55 +1095,55 @@ const levelArray = ref([]);
 const DataManufacture = ref(null);
 
 // ===== FORM ADD =====
-const Type_Add = ref("");
-const Line_Add = ref("");
-const PONumber_Add = ref(localStorage.getItem("ProductName"));
-const Name_Order_Add = ref("");
-const Category_Add = ref("");
-const Quantity_Plan_Add = ref("");
-const CycleTime_Add = ref("");
-const Note_Add = ref("");
-const Date_DetailManufacture_Add = ref("");
-const Surface_Add = ref("1 Mặt");
+const Type_Add = ref('');
+const Line_Add = ref('');
+const PONumber_Add = ref(localStorage.getItem('ProductName'));
+const Name_Order_Add = ref('');
+const Category_Add = ref('');
+const Quantity_Plan_Add = ref('');
+const CycleTime_Add = ref('');
+const Note_Add = ref('');
+const Date_DetailManufacture_Add = ref('');
+const Surface_Add = ref('1 Mặt');
 
 // ===== FORM EDIT =====
-const Type_Edit = ref("");
-const Surface_Edit = ref("");
-const PONumber_Edit = ref("");
-const Name_Order_Edit = ref("");
-const Category_Edit = ref("");
-const Line_Edit = ref("");
-const Quantity_Plan_Edit = ref("");
-const CycleTime_Edit = ref("");
-const Note_Edit = ref("");
-const Date_DetailManufacture_Edit = ref("");
+const Type_Edit = ref('');
+const Surface_Edit = ref('');
+const PONumber_Edit = ref('');
+const Name_Order_Edit = ref('');
+const Category_Edit = ref('');
+const Line_Edit = ref('');
+const Quantity_Plan_Edit = ref('');
+const CycleTime_Edit = ref('');
+const Note_Edit = ref('');
+const Date_DetailManufacture_Edit = ref('');
 
-const Quantity_Complete = ref("");
-const Date_Complete = ref("");
+const Quantity_Complete = ref('');
+const Date_Complete = ref('');
 
 // ===== FORM SETTING SMT =====
 const DelaySMT_Edit = ref(10000);
 const Quantity_Edit = ref(1);
 
 // Table
-const searchHistory = ref("");
-const dateFromHistory = ref("");
-const dateToHistory = ref("");
+const searchHistory = ref('');
+const dateFromHistory = ref('');
+const dateToHistory = ref('');
 
 const toYMD = (v) => {
-  if (!v) return "";
-  if (typeof v === "string") return v.slice(0, 10);
+  if (!v) return '';
+  if (typeof v === 'string') return v.slice(0, 10);
   const d = new Date(v);
   return isNaN(d)
-    ? ""
-    : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    ? ''
+    : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
 // Map trạng thái lịch sử (fail/fixed/pass) sang chip chuẩn dùng chung
 const historyStatus = (item) => {
-  if (item?.Status === "fail") return statusChip("Fail");
-  if (item?.Status === "fixed") return statusChip("Fixed");
-  return statusChip("Pass");
+  if (item?.Status === 'fail') return statusChip('Fail');
+  if (item?.Status === 'fixed') return statusChip('Fixed');
+  return statusChip('Pass');
 };
 
 const filteredHistoryPart = computed(() => {
@@ -1132,7 +1151,7 @@ const filteredHistoryPart = computed(() => {
   const to = toYMD(dateToHistory.value);
   if (!from && !to) return historyPart.value;
   return historyPart.value.filter((item) => {
-    const ts = item.Timestamp || "";
+    const ts = item.Timestamp || '';
     if (from && ts < from) return false;
     if (to && ts > to) return false;
     return true;
@@ -1140,61 +1159,59 @@ const filteredHistoryPart = computed(() => {
 });
 const page = ref(1);
 // Lịch sử sản xuất mặc định mới nhất trước (user bấm header để đổi lại được)
-const historySort = ref([{ key: "Timestamp", order: "desc" }]);
+const historySort = ref([{ key: 'Timestamp', order: 'desc' }]);
 const pageDetail = ref(1);
-const pageRW = ref(1);
 const itemsPerPage = ref(10);
 const itemsPerPageDetail = ref(5);
-const itemsPerPageRW = ref(5);
 
 // Choose card with hightlight board
 const selectedTitle = ref(null);
 const Detail_Popup_Card = ref(false);
 
 const isTwoSideStage = computed(() => {
-  const t = (selectedTitle.value || "").toUpperCase();
-  return t.includes("SMT") || t.includes("AOI");
+  const t = (selectedTitle.value || '').toUpperCase();
+  return t.includes('SMT') || t.includes('AOI');
 });
 
 //Hearder table
 // Hearder table
 const HeadersHistoryPart = [
-  { title: "STT", key: "stt" },
-  { title: "Mã hàng", key: "PartNumber", sortable: true },
-  { title: "Vị trí", key: "Source", sortable: true },
-  { title: "Trạng thái", key: "Status", sortable: true },
-  { title: "Số lượng", key: "Quantity", sortable: true },
-  { title: "Thời gian", key: "Timestamp", sortable: true },
+  { title: 'STT', key: 'stt' },
+  { title: 'Mã hàng', key: 'PartNumber', sortable: true },
+  { title: 'Vị trí', key: 'Source', sortable: true },
+  { title: 'Trạng thái', key: 'Status', sortable: true },
+  { title: 'Số lượng', key: 'Quantity', sortable: true },
+  { title: 'Thời gian', key: 'Timestamp', sortable: true },
   // { title: "RW đã sửa", key: "RWID", sortable: true },
   // { title: "Thời gian RW", key: "TimestampRW", sortable: true },
   // { title: "Thao tác", key: "id", sortable: true },
 ];
 
-const groupBy = [{ key: "Category" }];
+const groupBy = [{ key: 'Category' }];
 const groupEditCategory = ref([]);
 
 const HeadersHistory = [
-  { title: "Ngày", key: "Created_At", sortable: true },
+  { title: 'Ngày', key: 'Created_At', sortable: true },
   {
-    title: "Kế hoạch",
-    align: "center",
+    title: 'Kế hoạch',
+    align: 'center',
     children: [
-      { title: "Vòng lập (s)", key: "CycleTime_Plan" },
-      { title: "Thời gian (giờ)", key: "Time_Plan" },
-      { title: "Đầu vào", key: "Quantity_Plan" },
+      { title: 'Vòng lập (s)', key: 'CycleTime_Plan' },
+      { title: 'Thời gian (giờ)', key: 'Time_Plan' },
+      { title: 'Đầu vào', key: 'Quantity_Plan' },
     ],
   },
   {
-    title: "Thực tế",
-    align: "center",
+    title: 'Thực tế',
+    align: 'center',
     children: [
-      { title: "Đầu ra", key: "Quantity_Real" },
-      { title: "Phần trăm (%)", key: "Percent" },
+      { title: 'Đầu ra', key: 'Quantity_Real' },
+      { title: 'Phần trăm (%)', key: 'Percent' },
       // { title: "RW đã sửa", key: "Total_Fixed"},
     ],
   },
-  { title: "Ghi chú", key: "Note" },
-  { title: "Thao tác", key: "id", sortable: false },
+  { title: 'Ghi chú', key: 'Note' },
+  { title: 'Thao tác', key: 'id', sortable: false },
 ];
 
 // Chart
@@ -1213,7 +1230,7 @@ const days = computed(() => {
     ...new Set(
       history.value
         .filter((item) => item.Type === selectedTitle.value)
-        .map((item) => item.Created_At),
+        .map((item) => item.Created_At)
     ),
   ].sort((a, b) => (a > b ? 1 : -1));
 });
@@ -1221,28 +1238,28 @@ const days = computed(() => {
 const passListTop = computed(() =>
   groupQuantityByDate(
     history.value.filter(
-      (item) => item.Type === selectedTitle.value && item.Surface === "TOP",
+      (item) => item.Type === selectedTitle.value && item.Surface === 'TOP'
     ),
-    days.value,
-  ),
+    days.value
+  )
 );
 
 const passListBottom = computed(() =>
   groupQuantityByDate(
     history.value.filter(
-      (item) => item.Type === selectedTitle.value && item.Surface === "BOTTOM",
+      (item) => item.Type === selectedTitle.value && item.Surface === 'BOTTOM'
     ),
-    days.value,
-  ),
+    days.value
+  )
 );
 
 const passDataOneSide = computed(() =>
   groupQuantityByDate(
     history.value.filter(
-      (item) => item.Type === selectedTitle.value && item.Surface === "1 Mặt",
+      (item) => item.Type === selectedTitle.value && item.Surface === '1 Mặt'
     ),
-    days.value,
-  ),
+    days.value
+  )
 );
 const totalPassTop = computed(() => {
   return passListTop.value.reduce((sum, item) => sum + Number(item || 0), 0);
@@ -1253,7 +1270,7 @@ const totalPassBottom = computed(() => {
 const totalPassOneSide = computed(() => {
   return passDataOneSide.value.reduce(
     (sum, item) => sum + Number(item || 0),
-    0,
+    0
   );
 });
 
@@ -1265,47 +1282,6 @@ const passTotal = computed(() => {
   return top === 0 && bottom === 0 ? oneSide : Math.min(top, bottom);
 });
 // Ngày hoàn thành = ngày mới nhất của loại sản xuất đang chọn
-const passCompletionDay = computed(() => {
-  const dayList = days.value;
-  if (!dayList.length) return null;
-  return dayList.reduce((max, d) => (d > max ? d : max), dayList[0]);
-});
-
-const passListTotal = computed(() => {
-  const day = passCompletionDay.value;
-  if (day === null) return [];
-
-  const items = history.value.filter(
-    (item) => item.Type === selectedTitle.value && item.Created_At === day,
-  );
-
-  let top = 0;
-  let bottom = 0;
-  let oneSide = 0;
-  let hasTop = false;
-  let hasBottom = false;
-  let hasOneSide = false;
-
-  items.forEach((item) => {
-    const qty = Number(item.Quantity_Real || 0);
-    if (item.Surface === "TOP") {
-      top += qty;
-      hasTop = true;
-    } else if (item.Surface === "BOTTOM") {
-      bottom += qty;
-      hasBottom = true;
-    } else if (item.Surface === "1 Mặt") {
-      oneSide += qty;
-      hasOneSide = true;
-    }
-  });
-
-  if (hasTop && hasBottom) return [Math.min(top, bottom)];
-  if (hasTop) return [top];
-  if (hasBottom) return [bottom];
-  if (hasOneSide) return [oneSide];
-  return [0];
-});
 
 const dailyPassList = computed(() => {
   const tops = passListTop.value;
@@ -1328,9 +1304,9 @@ const dailyPassList = computed(() => {
 
 const passDailyDatasets = computed(() => [
   {
-    label: "Pass",
+    label: 'Pass',
     data: dailyPassList.value,
-    color: "#1976D2",
+    color: '#1976D2',
   },
 ]);
 
@@ -1358,15 +1334,15 @@ const passListSummary = computed(() => {
       };
     }
 
-    if (surface === "TOP") {
+    if (surface === 'TOP') {
       grouped[source].top += qty;
     }
 
-    if (surface === "BOTTOM") {
+    if (surface === 'BOTTOM') {
       grouped[source].bottom += qty;
     }
 
-    if (surface === "1 Mặt") {
+    if (surface === '1 Mặt') {
       grouped[source].oneSide += qty;
     }
   });
@@ -1400,30 +1376,29 @@ const pieData = computed(() => {
     return [
       {
         key: 1,
-        title: "Còn lại",
+        title: 'Còn lại',
         value: 100,
-        color: "rgba(var(--v-theme-on-surface), .2)",
-        pattern: "url(#pattern-0)",
+        color: 'rgba(var(--v-theme-on-surface), .2)',
+        pattern: 'url(#pattern-0)',
       },
     ];
   }
 
-  const remaining = Math.max(total - pass, 0);
   const divisor = total || 1;
 
   return [
     {
       key: 1,
-      title: "Pass",
+      title: 'Pass',
       value: Number(((pass / divisor) * 100).toFixed(1)),
-      color: "#72c789",
+      color: '#72c789',
     },
     {
       key: 2,
-      title: "Còn lại",
+      title: 'Còn lại',
       value: 100 - Number(((pass / divisor) * 100).toFixed(1)),
-      color: "rgba(var(--v-theme-on-surface), .2)",
-      pattern: "url(#pattern-0)",
+      color: 'rgba(var(--v-theme-on-surface), .2)',
+      pattern: 'url(#pattern-0)',
     },
   ];
 });
@@ -1437,10 +1412,10 @@ const pieDataTopBottom = computed(() => {
     return [
       {
         key: 1,
-        title: "Còn lại",
+        title: 'Còn lại',
         value: 100,
-        color: "rgba(var(--v-theme-on-surface), .2)",
-        pattern: "url(#pattern-0)",
+        color: 'rgba(var(--v-theme-on-surface), .2)',
+        pattern: 'url(#pattern-0)',
       },
     ];
   }
@@ -1451,22 +1426,22 @@ const pieDataTopBottom = computed(() => {
   return [
     {
       key: 1,
-      title: "Top",
+      title: 'Top',
       value: topPercent,
-      color: "#1976d2",
+      color: '#1976d2',
     },
     {
       key: 2,
-      title: "Bottom",
+      title: 'Bottom',
       value: bottomPercent,
-      color: "#ff6361",
+      color: '#ff6361',
     },
     {
       key: 3,
-      title: "Còn lại",
+      title: 'Còn lại',
       value: Math.max(100 - topPercent - bottomPercent, 0),
-      color: "rgba(var(--v-theme-on-surface), .2)",
-      pattern: "url(#pattern-0)",
+      color: 'rgba(var(--v-theme-on-surface), .2)',
+      pattern: 'url(#pattern-0)',
     },
   ];
 });
@@ -1481,23 +1456,23 @@ const pieDataProccess = computed(() => {
     return [
       {
         key: 1,
-        title: "Còn lại",
+        title: 'Còn lại',
         value: 100,
-        color: "rgba(var(--v-theme-on-surface), .2)",
-        pattern: "url(#pattern-0)",
+        color: 'rgba(var(--v-theme-on-surface), .2)',
+        pattern: 'url(#pattern-0)',
       },
     ];
   }
 
   const colors = [
-    "#1976d2",
-    "#fb8c00",
-    "#43a047",
-    "#f44336",
-    "#9c27b0",
-    "#3f51b5",
-    "#00acc1",
-    "#ffeb3b",
+    '#1976d2',
+    '#fb8c00',
+    '#43a047',
+    '#f44336',
+    '#9c27b0',
+    '#3f51b5',
+    '#00acc1',
+    '#ffeb3b',
   ];
 
   // Map each stage to a slice
@@ -1517,10 +1492,10 @@ const pieDataProccess = computed(() => {
   if (remaining > 0) {
     items.push({
       key: items.length + 1,
-      title: "Còn lại",
+      title: 'Còn lại',
       value: remaining,
-      color: "rgba(var(--v-theme-on-surface), .2)",
-      pattern: "url(#pattern-0)",
+      color: 'rgba(var(--v-theme-on-surface), .2)',
+      pattern: 'url(#pattern-0)',
     });
   }
 
@@ -1531,33 +1506,33 @@ const pieDataProccess = computed(() => {
 const formRef = ref(null);
 const isFormValid = ref(true);
 const requiredRule = computed(() => {
-  if (Type_Add.value === "SMT") {
-    return [(v) => !!v || "Dữ liệu này không được bỏ trống"];
+  if (Type_Add.value === 'SMT') {
+    return [(v) => !!v || 'Dữ liệu này không được bỏ trống'];
   }
 
   // Nếu không phải SMT thì không cần validate
   return [];
 });
-const requiredRuleEmpty = computed(() => [(v) => !!v || "Không được bỏ trống"]);
+const requiredRuleEmpty = computed(() => [(v) => !!v || 'Không được bỏ trống']);
 
 // Watch for manufactureDetails changes
 watch(
   manufactureDetails,
   (newValue) => {
     // ✅ Kiểm tra dữ liệu có hợp lệ không
-    if (!newValue || typeof newValue !== "object") {
+    if (!newValue || typeof newValue !== 'object') {
       return;
     }
 
     const data = Array.isArray(newValue) ? newValue[0] : newValue;
 
-    if (!data || typeof data.Level !== "string" || !data.Level.trim()) {
+    if (!data || typeof data.Level !== 'string' || !data.Level.trim()) {
       levelArray.value = [];
       return;
     }
 
     // ✅ Tách chuỗi Level thành mảng công đoạn
-    let levels = data.Level.split("-").map((s) => s.trim());
+    let levels = data.Level.split('-').map((s) => s.trim());
     if (levels.length === 0) {
       levelArray.value = [];
       return;
@@ -1569,12 +1544,12 @@ watch(
       const upperB = b.toUpperCase();
 
       // 1️⃣ SMT luôn ở đầu
-      if (upperA.includes("SMT") && !upperB.includes("SMT")) return -1;
-      if (!upperA.includes("SMT") && upperB.includes("SMT")) return 1;
+      if (upperA.includes('SMT') && !upperB.includes('SMT')) return -1;
+      if (!upperA.includes('SMT') && upperB.includes('SMT')) return 1;
 
       // 3️⃣ RW và Thành phẩm luôn ở cuối
-      const isAEnd = ["RW", "THÀNH PHẨM"].some((x) => upperA.includes(x));
-      const isBEnd = ["RW", "THÀNH PHẨM"].some((x) => upperB.includes(x));
+      const isAEnd = ['RW', 'THÀNH PHẨM'].some((x) => upperA.includes(x));
+      const isBEnd = ['RW', 'THÀNH PHẨM'].some((x) => upperB.includes(x));
       if (isAEnd && !isBEnd) return 1;
       if (!isAEnd && isBEnd) return -1;
 
@@ -1596,27 +1571,27 @@ watch(
     totalInput.value = data.Total || 0;
     Quantity_Edit.value = data.Quantity;
     DelaySMT_Edit.value = data.DelaySMT;
-    LevelSelectAdd.value = data.Level.split("-");
+    LevelSelectAdd.value = data.Level.split('-');
     NameOrder.value = data.Name_Order;
     Name_Order_Add.value = data.Name_Order;
     Name_Order_Edit.value = data.Name_Order;
   },
-  { immediate: true, deep: true },
+  { immediate: true, deep: true }
 );
 
 watch(
   () => route.params.id,
   () => {
-    dateFromHistory.value = "";
-    dateToHistory.value = "";
-  },
+    dateFromHistory.value = '';
+    dateToHistory.value = '';
+  }
 );
 
 watch(
   () => route.query.Type,
   (newType) => {
     typeFilter.value = newType || null;
-  },
+  }
 );
 
 const Time_Add = computed(() => {
@@ -1638,17 +1613,6 @@ const Time_Edit = computed(() => {
 });
 
 // ====== CRUD ========
-const PushItem = (item) => {
-  localStorage.setItem("ManufactureID", id);
-  // if (item.Type === "SMT") {
-  //   router.push(`/San-xuat/SMT/${item.id}`);
-  // } else if (item.Type === "RW") {
-  //   router.push(`/San-xuat/RW/${item.id}`);
-  // } else {
-  //   router.push(`/San-xuat/${item.Type}/${item.id}`);
-  // }
-  router.push(`/San-xuat/${item.Type}/${item.id}`);
-};
 
 const populateEditFields = (item) => {
   Type_Edit.value = item.Type;
@@ -1698,26 +1662,19 @@ const selectCard = (title) => {
       history.value
         .filter((item) => item.Type === selectedTitle.value)
         .map((item) => item.Category)
-        .filter(Boolean),
+        .filter(Boolean)
     ),
   ];
 };
 
 const toggleBottleneck = () => {
   // Hành động chuyển đổi Bottleneck (giữ nguyên)
-  console.log("Toggle Bottleneck action...");
+  console.log('Toggle Bottleneck action...');
   // Logic thực tế để thay đổi trạng thái isBottleneck của một card nào đó
 };
 
-const HandleBottleneckAction = (title) => {
-  // 🚨 HÀNH ĐỘNG MỚI KHI NHẤN VÀO VIỀN ĐỎ
-  console.error(
-    `🚨 [BOTTLENECK PRIORITY] Đã nhấn vào Bottleneck: ${title}. Cần xử lý gấp!`,
-  );
-  // Thêm logic xử lý ưu tiên tại đây (ví dụ: mở modal, gọi API xử lý)
-};
-
 const CloseTabProgress = () => {
+  s;
   Detail_Popup_Card.value = false;
 };
 
@@ -1739,12 +1696,12 @@ const SaveEdit = async () => {
   try {
     const response = await axios.put(
       `${Url}/Manufacture/Summary/Edit-item/${GetID.value}`,
-      formData,
+      formData
     );
-    MessageDialog.value = "Chỉnh sửa dữ liệu thành công";
+    MessageDialog.value = 'Chỉnh sửa dữ liệu thành công';
     DialogSuccess.value = true;
   } catch (error) {
-    MessageErrorDialog.value = "Chỉnh sửa dữ liệu thất bại";
+    MessageErrorDialog.value = 'Chỉnh sửa dữ liệu thất bại';
     DialogFailed.value = true;
   } finally {
     DialogEdit.value = false;
@@ -1760,7 +1717,7 @@ const SaveAdd = async () => {
   const result = await formRef.value.validate();
 
   if (!result.valid) {
-    MessageErrorDialog.value = "Vui lòng điền đầy đủ thông tin!";
+    MessageErrorDialog.value = 'Vui lòng điền đầy đủ thông tin!';
     DialogFailed.value = true; // hoặc hiển thị dialog báo lỗi
     return;
   }
@@ -1780,22 +1737,22 @@ const SaveAdd = async () => {
   try {
     const response = await axios.post(
       `${Url}/Manufacture/Summary/Add-item`,
-      formData,
+      formData
     );
-    MessageDialog.value = "Thêm dữ liệu thành công";
+    MessageDialog.value = 'Thêm dữ liệu thành công';
     DialogSuccess.value = true;
     DialogAdd.value = false;
-    Surface_Add.value = "";
-    Type_Add.value = "";
-    Category_Add.value = "";
-    Line_Add.value = "";
-    Quantity_Plan_Add.value = "";
-    CycleTime_Add.value = "";
-    Time_Add.value = "";
-    Note_Add.value = "";
-    Date_DetailManufacture_Add.value = "";
+    Surface_Add.value = '';
+    Type_Add.value = '';
+    Category_Add.value = '';
+    Line_Add.value = '';
+    Quantity_Plan_Add.value = '';
+    CycleTime_Add.value = '';
+    Time_Add.value = '';
+    Note_Add.value = '';
+    Date_DetailManufacture_Add.value = '';
   } catch (error) {
-    MessageErrorDialog.value = "Thêm dữ liệu thất bại";
+    MessageErrorDialog.value = 'Thêm dữ liệu thất bại';
     DialogFailed.value = true;
     DialogAdd.value = false;
   }
@@ -1807,7 +1764,7 @@ const CompleteItem = async () => {
   const formData = reactive({
     HistoryID: GetID.value,
     PartNumber: Category_Edit.value,
-    Status: "pass",
+    Status: 'pass',
     GroupFail: null,
     Note: null,
     PlanID: route.params.id,
@@ -1820,7 +1777,7 @@ const CompleteItem = async () => {
   try {
     const response = await axios.post(
       `${Url}/Manufacture/ManufactureCounting/Add-item`,
-      formData,
+      formData
     );
     DialogLoading.value = false;
 
@@ -1828,13 +1785,13 @@ const CompleteItem = async () => {
     Quantity_Complete.value = 1;
     DialogSuccess.value = true;
     DialogComplete.value = false;
-    MessageDialog.value = "Sản phẩm đã được nhập thành công";
+    MessageDialog.value = 'Sản phẩm đã được nhập thành công';
   } catch (error) {
     DialogLoading.value = false;
     Quantity_Complete.value = 1;
-    Date_Complete.value = "";
+    Date_Complete.value = '';
     DialogFailed.value = true;
-    MessageErrorDialog.value = "Lỗi khi nhập mã sản phẩm";
+    MessageErrorDialog.value = 'Lỗi khi nhập mã sản phẩm';
   }
 };
 
@@ -1843,15 +1800,15 @@ const RemoveItem = async () => {
   DialogLoading.value = true;
   try {
     const response = await axios.delete(
-      `${Url}/Manufacture/Summary/Delete-item/${GetID.value}?PlanID=${route.params.id}&Type=${Type_Edit.value}`,
+      `${Url}/Manufacture/Summary/Delete-item/${GetID.value}?PlanID=${route.params.id}&Type=${Type_Edit.value}`
     );
-    MessageDialog.value = "Xoá dữ liệu thành công";
+    MessageDialog.value = 'Xoá dữ liệu thành công';
     DialogSuccess.value = true;
     DialogRemove.value = false;
     DialogLoading.value = false;
     DialogEdit.value = false;
   } catch (error) {
-    MessageErrorDialog.value = "Xoá dữ liệu thất bạị";
+    MessageErrorDialog.value = 'Xoá dữ liệu thất bạị';
     DialogFailed.value = true;
     DialogLoading.value = false;
   }
@@ -1862,12 +1819,12 @@ const RemoveItemHistory = async () => {
   DialogLoading.value = true;
   try {
     const response = await axios.delete(
-      `${Url}/Manufacture/ManufactureCounting/Delete-item-history/${GetIDHistory.value}?table=${GetSourceHistory.value}`,
+      `${Url}/Manufacture/ManufactureCounting/Delete-item-history/${GetIDHistory.value}?table=${GetSourceHistory.value}`
     );
-    MessageDialog.value = "Xoá dữ liệu thành công";
+    MessageDialog.value = 'Xoá dữ liệu thành công';
     Reset();
   } catch (error) {
-    MessageErrorDialog.value = "Xoá dữ liệu thất bạị";
+    MessageErrorDialog.value = 'Xoá dữ liệu thất bạị';
     Error();
   }
 };
@@ -1882,13 +1839,13 @@ function Reset() {
   DialogRemove.value = false;
   DialogSettingSMT.value = false;
   DialogRemoveHistory.value = false;
-  Type_Add.value = "";
-  Category_Add.value = "";
-  Quantity_Plan_Add.value = "";
-  CycleTime_Add.value = "";
-  Note_Add.value = "";
-  Date_DetailManufacture_Add.value = "";
-  Surface_Add.value = "1 Mặt";
+  Type_Add.value = '';
+  Category_Add.value = '';
+  Quantity_Plan_Add.value = '';
+  CycleTime_Add.value = '';
+  Note_Add.value = '';
+  Date_DetailManufacture_Add.value = '';
+  Surface_Add.value = '1 Mặt';
 }
 
 /**
@@ -1905,11 +1862,11 @@ function Error() {
   DialogSettingSMT.value = false;
   DialogRemoveHistory.value = false;
   Type_Add.value = selectedTitle.value;
-  Category_Add.value = "";
-  Quantity_Plan_Add.value = "";
-  CycleTime_Add.value = "";
-  Note_Add.value = "";
-  Date_DetailManufacture_Add.value = "";
+  Category_Add.value = '';
+  Quantity_Plan_Add.value = '';
+  CycleTime_Add.value = '';
+  Note_Add.value = '';
+  Date_DetailManufacture_Add.value = '';
 }
 
 // Update fetchProductionData to use the watcher
@@ -1918,7 +1875,7 @@ async function fetchProductionData() {
     DialogLoading.value = true;
   } catch (error) {
     DialogFailed.value = true;
-    MessageErrorDialog.value = "Lỗi không lấy được dữ liệu";
+    MessageErrorDialog.value = 'Lỗi không lấy được dữ liệu';
   } finally {
     DialogLoading.value = false;
   }
@@ -1929,36 +1886,36 @@ const DownloadReport = async () => {
   DialogLoading.value = true;
   try {
     const wb = new ExcelJS.Workbook();
-    const fontName = "Times New Roman";
-    const reportDate = new Date().toLocaleDateString("vi-VN");
+    const fontName = 'Times New Roman';
+    const reportDate = new Date().toLocaleDateString('vi-VN');
     const safeName = (NameOrder.value || String(id)).replace(
       /[\\/:*?"<>|]+/g,
-      "_",
+      '_'
     );
 
     const thinBorder = {
-      top: { style: "thin" },
-      left: { style: "thin" },
-      bottom: { style: "thin" },
-      right: { style: "thin" },
+      top: { style: 'thin' },
+      left: { style: 'thin' },
+      bottom: { style: 'thin' },
+      right: { style: 'thin' },
     };
 
     const addTitleRow = (ws, text, lastCol) => {
       ws.mergeCells(1, 1, 1, lastCol);
-      const cell = ws.getCell("A1");
+      const cell = ws.getCell('A1');
       cell.value = text;
       cell.font = {
         name: fontName,
         size: 20,
         bold: true,
-        color: { argb: "FFFFFFFF" },
+        color: { argb: 'FFFFFFFF' },
       };
       cell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FF1F4E79" },
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF1F4E79' },
       };
-      cell.alignment = { vertical: "middle", horizontal: "center" };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
       ws.getRow(1).height = 32;
     };
 
@@ -1970,16 +1927,16 @@ const DownloadReport = async () => {
           name: fontName,
           size: 11,
           bold: true,
-          color: { argb: "FFFFFFFF" },
+          color: { argb: 'FFFFFFFF' },
         };
         cell.fill = {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: "FF4472C4" },
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FF4472C4' },
         };
         cell.alignment = {
-          vertical: "middle",
-          horizontal: "center",
+          vertical: 'middle',
+          horizontal: 'center',
           wrapText: true,
         };
         cell.border = thinBorder;
@@ -1994,22 +1951,28 @@ const DownloadReport = async () => {
         cell.border = thinBorder;
         if (zebra) {
           cell.fill = {
-            type: "pattern",
-            pattern: "solid",
-            fgColor: { argb: "FFF2F2F2" },
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFF2F2F2' },
           };
         }
       }
     };
 
-    const addMergedBox = (ws, rowNum, col, text, { font, zebra, span = 2 } = {}) => {
+    const addMergedBox = (
+      ws,
+      rowNum,
+      col,
+      text,
+      { font, zebra, span = 2 } = {}
+    ) => {
       for (let c = col; c < col + span; c++) {
         const cell = ws.getRow(rowNum).getCell(c);
         cell.border = thinBorder;
         if (zebra) {
           cell.fill = {
-            type: "pattern",
-            pattern: "solid",
+            type: 'pattern',
+            pattern: 'solid',
             fgColor: { argb: zebra },
           };
         }
@@ -2018,8 +1981,8 @@ const DownloadReport = async () => {
       master.value = text;
       master.font = font || { name: fontName, size: 11 };
       master.alignment = {
-        vertical: "middle",
-        horizontal: "center",
+        vertical: 'middle',
+        horizontal: 'center',
         wrapText: true,
       };
       ws.mergeCells(rowNum, col, rowNum, col + span - 1);
@@ -2033,20 +1996,20 @@ const DownloadReport = async () => {
         name: fontName,
         size: 13,
         bold: true,
-        color: { argb: "FFFFFFFF" },
+        color: { argb: 'FFFFFFFF' },
       };
       cell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FF2E75B6" },
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF2E75B6' },
       };
-      cell.alignment = { vertical: "middle", horizontal: "left" };
+      cell.alignment = { vertical: 'middle', horizontal: 'left' };
       cell.border = thinBorder;
       ws.getRow(rowIdx).height = 24;
     };
 
     // ===== SHEET 1: BÁO CÁO SẢN XUẤT =====
-    const reportSheet = wb.addWorksheet("BÁO CÁO SẢN XUẤT");
+    const reportSheet = wb.addWorksheet('BÁO CÁO SẢN XUẤT');
     reportSheet.columns = [
       { width: 20 },
       { width: 20 },
@@ -2054,46 +2017,46 @@ const DownloadReport = async () => {
       { width: 20 },
       { width: 20 },
     ];
-    addTitleRow(reportSheet, "BÁO CÁO SẢN XUẤT", 5);
+    addTitleRow(reportSheet, 'BÁO CÁO SẢN XUẤT', 5);
 
-    reportSheet.mergeCells("A2:E2");
-    reportSheet.getCell("A2").value = `Đơn hàng: ${
-      NameOrder.value || ""
-    }  |  Số PO: ${NameManufacture || ""}`;
-    reportSheet.getCell("A2").font = { name: fontName, size: 12, bold: true };
-    reportSheet.getCell("A2").alignment = {
-      vertical: "middle",
-      horizontal: "center",
+    reportSheet.mergeCells('A2:E2');
+    reportSheet.getCell('A2').value = `Đơn hàng: ${
+      NameOrder.value || ''
+    }  |  Số PO: ${NameManufacture || ''}`;
+    reportSheet.getCell('A2').font = { name: fontName, size: 12, bold: true };
+    reportSheet.getCell('A2').alignment = {
+      vertical: 'middle',
+      horizontal: 'center',
     };
     reportSheet.getRow(2).height = 22;
 
-    reportSheet.mergeCells("A3:E3");
-    reportSheet.getCell("A3").value = `Quy trình công đoạn: ${
-      DataManufacture.value || ""
+    reportSheet.mergeCells('A3:E3');
+    reportSheet.getCell('A3').value = `Quy trình công đoạn: ${
+      DataManufacture.value || ''
     }`;
-    reportSheet.getCell("A3").font = { name: fontName, size: 12 };
-    reportSheet.getCell("A3").alignment = {
-      vertical: "middle",
-      horizontal: "center",
+    reportSheet.getCell('A3').font = { name: fontName, size: 12 };
+    reportSheet.getCell('A3').alignment = {
+      vertical: 'middle',
+      horizontal: 'center',
     };
     reportSheet.getRow(3).height = 22;
 
-    reportSheet.mergeCells("A4:E4");
-    reportSheet.getCell("A4").value = `Ngày xuất báo cáo: ${reportDate}`;
-    reportSheet.getCell("A4").font = {
+    reportSheet.mergeCells('A4:E4');
+    reportSheet.getCell('A4').value = `Ngày xuất báo cáo: ${reportDate}`;
+    reportSheet.getCell('A4').font = {
       name: fontName,
       size: 11,
       italic: true,
-      color: { argb: "FF595959" },
+      color: { argb: 'FF595959' },
     };
-    reportSheet.getCell("A4").alignment = {
-      vertical: "middle",
-      horizontal: "center",
+    reportSheet.getCell('A4').alignment = {
+      vertical: 'middle',
+      horizontal: 'center',
     };
     reportSheet.getRow(4).height = 20;
 
     let r = 5;
-    setSectionRow(reportSheet, r, 5, "I. THÔNG TIN TỔNG QUAN");
+    setSectionRow(reportSheet, r, 5, 'I. THÔNG TIN TỔNG QUAN');
     r += 1;
 
     const outputPct = Number.isFinite(PercentOutput.value)
@@ -2104,34 +2067,34 @@ const DownloadReport = async () => {
       : 0;
     const cards = [
       {
-        title: "Tổng đầu vào",
+        title: 'Tổng đầu vào',
         value: totalInput.value,
-        color: "FF1976D2",
-        fill: "FFE3F2FD",
+        color: 'FF1976D2',
+        fill: 'FFE3F2FD',
       },
       {
-        title: "Hàng thành phẩm",
+        title: 'Hàng thành phẩm',
         value: totalOutput.value,
-        color: "FF2E7D32",
-        fill: "FFE8F5E9",
+        color: 'FF2E7D32',
+        fill: 'FFE8F5E9',
       },
       {
-        title: "Còn lại",
+        title: 'Còn lại',
         value: totalInput.value - totalOutput.value,
-        color: "FFEF6C00",
-        fill: "FFFFF3E0",
+        color: 'FFEF6C00',
+        fill: 'FFFFF3E0',
       },
       {
-        title: "Tỷ lệ hoàn thành",
+        title: 'Tỷ lệ hoàn thành',
         value: `${outputPct}%`,
-        color: "FF6A1B9A",
-        fill: "FFF3E5F5",
+        color: 'FF6A1B9A',
+        fill: 'FFF3E5F5',
       },
       {
-        title: "Tỷ lệ còn lại",
+        title: 'Tỷ lệ còn lại',
         value: `${remainingPct}%`,
-        color: "FF607D8B",
-        fill: "FFECEFF1",
+        color: 'FF607D8B',
+        fill: 'FFECEFF1',
       },
     ];
 
@@ -2146,11 +2109,11 @@ const DownloadReport = async () => {
         color: { argb: card.color },
       };
       valueCell.fill = {
-        type: "pattern",
-        pattern: "solid",
+        type: 'pattern',
+        pattern: 'solid',
         fgColor: { argb: card.fill },
       };
-      valueCell.alignment = { vertical: "middle", horizontal: "center" };
+      valueCell.alignment = { vertical: 'middle', horizontal: 'center' };
       valueCell.border = thinBorder;
       reportSheet.getRow(r).height = 30;
 
@@ -2163,35 +2126,35 @@ const DownloadReport = async () => {
         color: { argb: card.color },
       };
       labelCell.fill = {
-        type: "pattern",
-        pattern: "solid",
+        type: 'pattern',
+        pattern: 'solid',
         fgColor: { argb: card.fill },
       };
-      labelCell.alignment = { vertical: "middle", horizontal: "center" };
+      labelCell.alignment = { vertical: 'middle', horizontal: 'center' };
       labelCell.border = thinBorder;
       reportSheet.getRow(r + 1).height = 20;
     });
     r += 2;
 
     r += 1;
-    setSectionRow(reportSheet, r, 5, "II. SẢN LƯỢNG PASS THEO CÔNG ĐOẠN");
+    setSectionRow(reportSheet, r, 5, 'II. SẢN LƯỢNG PASS THEO CÔNG ĐOẠN');
     r += 1;
 
     const passHeaderStyle = {
       name: fontName,
       size: 11,
       bold: true,
-      color: { argb: "FFFFFFFF" },
+      color: { argb: 'FFFFFFFF' },
     };
-    ["Công đoạn", "Số lượng pass", "Tỷ lệ (%)"].forEach((h, idx) => {
+    ['Công đoạn', 'Số lượng pass', 'Tỷ lệ (%)'].forEach((h, idx) => {
       const physCol = idx * 2 + 1;
       const span = idx === 2 ? 1 : 2;
       addMergedBox(reportSheet, r, physCol, h, { font: passHeaderStyle, span });
       const master = reportSheet.getRow(r).getCell(physCol);
       master.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FF4472C4" },
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF4472C4' },
       };
     });
     reportSheet.getRow(r).height = 22;
@@ -2203,13 +2166,13 @@ const DownloadReport = async () => {
     if (passEntries.length === 0) {
       reportSheet.mergeCells(r, 1, r, 5);
       const nc = reportSheet.getRow(r).getCell(1);
-      nc.value = "Chưa có dữ liệu";
-      nc.alignment = { vertical: "middle", horizontal: "center" };
+      nc.value = 'Chưa có dữ liệu';
+      nc.alignment = { vertical: 'middle', horizontal: 'center' };
       nc.border = thinBorder;
       r += 1;
     } else {
       passEntries.forEach(([stage, qty], i) => {
-        const zebra = i % 2 === 1 ? "FFF2F2F2" : null;
+        const zebra = i % 2 === 1 ? 'FFF2F2F2' : null;
         addMergedBox(reportSheet, r, 1, stage, { zebra });
         addMergedBox(reportSheet, r, 3, Number(qty) || 0, { zebra });
         addMergedBox(
@@ -2219,7 +2182,7 @@ const DownloadReport = async () => {
           totalReport
             ? Number(((Number(qty) / totalReport) * 100).toFixed(1))
             : 0,
-          { zebra, span: 1 },
+          { zebra, span: 1 }
         );
         reportSheet.getRow(r).getCell(5).numFmt = '0.0"%"';
         r += 1;
@@ -2227,7 +2190,7 @@ const DownloadReport = async () => {
     }
 
     // ===== SHEET 2: KẾ HOẠCH SẢN XUẤT =====
-    const planSheet = wb.addWorksheet("KẾ HOẠCH SẢN XUẤT");
+    const planSheet = wb.addWorksheet('KẾ HOẠCH SẢN XUẤT');
     planSheet.columns = [
       { width: 16 },
       { width: 14 },
@@ -2241,24 +2204,24 @@ const DownloadReport = async () => {
       { width: 13 },
       { width: 28 },
     ];
-    addTitleRow(planSheet, "KẾ HOẠCH SẢN XUẤT", 11);
+    addTitleRow(planSheet, 'KẾ HOẠCH SẢN XUẤT', 11);
     setHeaderRow(planSheet, 2, [
-      "Ngày",
-      "Công đoạn",
-      "Bề mặt",
-      "Tên hạng mục",
-      "Vị trí line",
-      "Vòng lặp (s)",
-      "Thời gian (giờ)",
-      "Đầu vào",
-      "Đầu ra",
-      "Phần trăm (%)",
-      "Ghi chú",
+      'Ngày',
+      'Công đoạn',
+      'Bề mặt',
+      'Tên hạng mục',
+      'Vị trí line',
+      'Vòng lặp (s)',
+      'Thời gian (giờ)',
+      'Đầu vào',
+      'Đầu ra',
+      'Phần trăm (%)',
+      'Ghi chú',
     ]);
-    planSheet.views = [{ state: "frozen", ySplit: 2 }];
+    planSheet.views = [{ state: 'frozen', ySplit: 2 }];
 
-    const levelOrder = (DataManufacture.value || "")
-      .split("-")
+    const levelOrder = (DataManufacture.value || '')
+      .split('-')
       .map((s) => s.trim());
     const sortedHistory = [...history.value].sort((a, b) => {
       const ia = levelOrder.indexOf(a.Type);
@@ -2267,33 +2230,33 @@ const DownloadReport = async () => {
       const ob = ib === -1 ? 999 : ib;
       return (
         oa - ob ||
-        String(a.Created_At || "").localeCompare(String(b.Created_At || ""))
+        String(a.Created_At || '').localeCompare(String(b.Created_At || ''))
       );
     });
 
     sortedHistory.forEach((h, i) => {
       const pct = Number.isFinite(Number(h.Percent)) ? Number(h.Percent) : 0;
       const row = planSheet.addRow([
-        h.Created_At || "",
-        h.Type || "",
-        h.Surface || "",
-        h.Category || "",
-        h.Line_SMT || "",
-        h.CycleTime_Plan ?? "",
-        h.Time_Plan ?? "",
-        h.Quantity_Plan ?? "",
-        h.Quantity_Real ?? "",
+        h.Created_At || '',
+        h.Type || '',
+        h.Surface || '',
+        h.Category || '',
+        h.Line_SMT || '',
+        h.CycleTime_Plan ?? '',
+        h.Time_Plan ?? '',
+        h.Quantity_Plan ?? '',
+        h.Quantity_Real ?? '',
         pct,
-        h.Note || "",
+        h.Note || '',
       ]);
       row.getCell(10).numFmt = '0.0"%"';
       styleDataRow(row, 11, i % 2 === 1);
       [6, 7, 8, 9, 10].forEach(
         (c) =>
           (row.getCell(c).alignment = {
-            vertical: "middle",
-            horizontal: "center",
-          }),
+            vertical: 'middle',
+            horizontal: 'center',
+          })
       );
     });
 
@@ -2316,11 +2279,11 @@ const DownloadReport = async () => {
             const cell = planSheet.getCell(startRow, 2);
             cell.font = { name: fontName, size: 12, bold: true };
             cell.fill = {
-              type: "pattern",
-              pattern: "solid",
-              fgColor: { argb: "FFDDEBF7" },
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFDDEBF7' },
             };
-            cell.alignment = { vertical: "middle", horizontal: "center" };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
           }
           groupItemStart = i;
         }
@@ -2328,7 +2291,7 @@ const DownloadReport = async () => {
     }
 
     // ===== SHEET 3: LỊCH SỬ SẢN XUẤT =====
-    const histSheet = wb.addWorksheet("LỊCH SỬ SẢN XUẤT");
+    const histSheet = wb.addWorksheet('LỊCH SỬ SẢN XUẤT');
     histSheet.columns = [
       { width: 6 },
       { width: 24 },
@@ -2339,31 +2302,31 @@ const DownloadReport = async () => {
       { width: 12 },
       { width: 32 },
     ];
-    addTitleRow(histSheet, "LỊCH SỬ SẢN XUẤT", 8);
+    addTitleRow(histSheet, 'LỊCH SỬ SẢN XUẤT', 8);
     setHeaderRow(histSheet, 2, [
-      "STT",
-      "Mã hàng",
-      "Vị trí",
-      "Trạng thái",
-      "Số lượng",
-      "Thời gian",
-      "Bề mặt",
-      "Ghi chú",
+      'STT',
+      'Mã hàng',
+      'Vị trí',
+      'Trạng thái',
+      'Số lượng',
+      'Thời gian',
+      'Bề mặt',
+      'Ghi chú',
     ]);
-    histSheet.views = [{ state: "frozen", ySplit: 2 }];
+    histSheet.views = [{ state: 'frozen', ySplit: 2 }];
 
     historyPart.value.forEach((h, i) => {
       const statusLabel =
-        h.Status === "fail" ? "Fail" : h.Status === "fixed" ? "Fixed" : "Pass";
+        h.Status === 'fail' ? 'Fail' : h.Status === 'fixed' ? 'Fixed' : 'Pass';
       const row = histSheet.addRow([
         i + 1,
-        Number(h.PartNumber) === 1 ? NameOrder.value || "" : h.PartNumber || "",
-        h.Source || "",
+        Number(h.PartNumber) === 1 ? NameOrder.value || '' : h.PartNumber || '',
+        h.Source || '',
         statusLabel,
-        h.Quantity ?? "",
-        h.Timestamp || "",
-        h.Surface || "",
-        h.Note || "",
+        h.Quantity ?? '',
+        h.Timestamp || '',
+        h.Surface || '',
+        h.Note || '',
       ]);
       styleDataRow(row, 8, i % 2 === 1);
       const statusCell = row.getCell(4);
@@ -2373,21 +2336,21 @@ const DownloadReport = async () => {
         bold: true,
         color: {
           argb:
-            statusLabel === "Fail"
-              ? "FFFF0000"
-              : statusLabel === "Fixed"
-              ? "FF2E75B6"
-              : "FF008000",
+            statusLabel === 'Fail'
+              ? 'FFFF0000'
+              : statusLabel === 'Fixed'
+                ? 'FF2E75B6'
+                : 'FF008000',
         },
       };
-      statusCell.alignment = { vertical: "middle", horizontal: "center" };
+      statusCell.alignment = { vertical: 'middle', horizontal: 'center' };
       row.getCell(1).alignment = {
-        vertical: "middle",
-        horizontal: "center",
+        vertical: 'middle',
+        horizontal: 'center',
       };
       row.getCell(5).alignment = {
-        vertical: "middle",
-        horizontal: "center",
+        vertical: 'middle',
+        horizontal: 'center',
       };
     });
 
@@ -2401,15 +2364,15 @@ const DownloadReport = async () => {
     const buf = await wb.xlsx.writeBuffer();
     saveAs(
       new Blob([buf], {
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       }),
-      `Bao_cao_${safeName}.xlsx`,
+      `Bao_cao_${safeName}.xlsx`
     );
-    MessageDialog.value = "Tải báo cáo thành công";
+    MessageDialog.value = 'Tải báo cáo thành công';
     DialogSuccess.value = true;
   } catch (error) {
-    console.error("Lỗi tải báo cáo:", error);
-    MessageErrorDialog.value = "Tải báo cáo thất bại";
+    console.error('Lỗi tải báo cáo:', error);
+    MessageErrorDialog.value = 'Tải báo cáo thất bại';
     DialogFailed.value = true;
   } finally {
     DialogLoading.value = false;

@@ -130,6 +130,13 @@
                 @keyup.enter="$emit('select', group.process)"
               >
                 <b class="text-truncate">{{ group.station.station_name }}</b>
+                <v-chip
+                  size="x-small"
+                  variant="tonal"
+                  :color="workTypeColor(group.process.work_type)"
+                >
+                  {{ workTypeLabel(group.process.work_type) }}
+                </v-chip>
                 <span class="text-medium-emphasis text-truncate">
                   {{ group.process.department_name || 'Chưa gán phòng ban' }} ·
                   CT {{ formatNumber(group.station.planning_time_seconds, 1) }}s
@@ -872,6 +879,22 @@ function actualTooltip(group) {
   if (group.actualWarning) parts.push(group.actualWarningMessage);
   parts.push('kéo mép phải để so sánh');
   return parts.join(' · ');
+}
+
+function workTypeLabel(value) {
+  const labels = {
+    MACHINE: 'Sử dụng máy',
+    PREPARATION: 'Chuẩn bị',
+  };
+  return labels[String(value || '').toUpperCase()] || 'Thủ công';
+}
+
+function workTypeColor(value) {
+  const colors = {
+    MACHINE: 'secondary',
+    PREPARATION: 'warning',
+  };
+  return colors[String(value || '').toUpperCase()] || 'primary';
 }
 
 function formatTick(value) {

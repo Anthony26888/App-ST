@@ -366,6 +366,7 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
       status: processStatus,
       manual_manpower: manualManpower,
       use_machine: useMachine ? 1 : 0,
+      work_type: process.work_type || (useMachine ? "MACHINE" : "MANUAL"),
       available_seconds: round2(processAvailable),
       overtime_seconds: round2(overtimeSeconds),
       actual_total_seconds_per_pcs: round2(

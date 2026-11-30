@@ -38,6 +38,38 @@
         />
       </div>
 
+      <div class="control-item">
+        <v-text-field
+          :model-value="modelValue.component_count"
+          label="Số linh kiện / board"
+          type="number"
+          min="0"
+          step="1"
+          density="compact"
+          variant="outlined"
+          hide-details
+          suffix="pcs"
+          prepend-inner-icon="mdi-chip"
+          @update:model-value="setComponentCount"
+        />
+      </div>
+
+      <div class="control-item">
+        <v-text-field
+          :model-value="modelValue.pad_count"
+          label="Số pad / board"
+          type="number"
+          min="0"
+          step="1"
+          density="compact"
+          variant="outlined"
+          hide-details
+          suffix="pad"
+          prepend-inner-icon="mdi-dots-grid"
+          @update:model-value="setPadCount"
+        />
+      </div>
+
       <div class="control-item control-item--hours">
         <div class="control-label">Thời gian khả dụng</div>
         <v-btn-toggle
@@ -161,6 +193,14 @@ function setTarget(value) {
   update({ target_quantity: Math.max(0, toNumber(value)) });
 }
 
+function setComponentCount(value) {
+  update({ component_count: Math.max(0, toNumber(value)) });
+}
+
+function setPadCount(value) {
+  update({ pad_count: Math.max(0, toNumber(value)) });
+}
+
 function setHours(value) {
   const nextHours = Math.max(0, toNumber(value, 1));
   const gross = nextHours * 3600;
@@ -196,6 +236,8 @@ function setBasis(value) {
   display: grid;
   grid-template-columns:
     minmax(120px, 0.9fr)
+    minmax(130px, 1fr)
+    minmax(130px, 1fr)
     minmax(260px, 2fr)
     minmax(100px, 0.85fr)
     minmax(100px, 0.85fr)

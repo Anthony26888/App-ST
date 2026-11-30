@@ -24,14 +24,14 @@
     <v-card-text class="d-flex flex-column ga-3">
       <div class="d-flex flex-wrap align-center ga-2">
         <div class="text-h6 font-weight-bold">Tạo kế hoạch sản xuất</div>
-        <v-chip
+        <!-- <v-chip
           size="small"
           color="info"
           variant="tonal"
           prepend-icon="mdi-pencil-outline"
         >
           Nháp
-        </v-chip>
+        </v-chip> -->
         <v-spacer />
         <div class="text-caption text-medium-emphasis">
           Nhập tay khách hàng, đơn hàng, thông số và quy trình sản xuất
@@ -155,7 +155,7 @@
                 <v-col cols="12" md="3">
                   <div class="d-flex align-start ga-1">
                     <v-text-field
-                      v-model.number="newProcessTime"
+                      :model-value="newProcessTime"
                       label="TG chuẩn"
                       type="number"
                       min="0"
@@ -165,6 +165,7 @@
                       hide-details
                       suffix="s/pcs"
                       prepend-inner-icon="mdi-timer-outline"
+                      @update:model-value="onNewProcessTimeInput"
                       @keyup.enter="addManualProcess"
                     />
                     <!-- <v-btn
@@ -248,14 +249,11 @@
                         size="x-small"
                         variant="tonal"
                         :color="
-                          process.mode === 'MACHINE' ? 'secondary' : 'primary'
+                          processModeColors[process.mode] ||
+                          processModeColors.MANUAL
                         "
                       >
-                        {{
-                          process.mode === 'MACHINE'
-                            ? 'Sử dụng máy'
-                            : 'Thủ công'
-                        }}
+                        {{ processModeLabel(process.mode) }}
                       </v-chip>
                     </td>
                     <td class="text-right text-body-2">
@@ -269,7 +267,9 @@
                             ? 'secondary'
                             : process.time_source === 'default'
                               ? 'grey'
-                              : 'primary'
+                              : process.time_source === 'throughput'
+                                ? 'success'
+                                : 'primary'
                         "
                         class="ms-1"
                       >
@@ -278,7 +278,9 @@
                             ? 'AI'
                             : process.time_source === 'default'
                               ? 'Mặc định'
-                              : 'Tay'
+                              : process.time_source === 'throughput'
+                                ? 'Năng suất'
+                                : 'Tay'
                         }}
                       </v-chip>
                     </td>
@@ -390,7 +392,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import ButtonCancel from '@/components/Button-Cancel.vue';
 import InputDate from '@/components/Input-Date.vue';
@@ -399,6 +401,7 @@ import PlanControls from '@/components/ProductionPlanning/PlanControls.vue';
 import SnackbarFailed from '@/components/Snackbar-Failed.vue';
 import SnackbarSuccess from '@/components/Snackbar-Success.vue';
 import { useProductionPlanningApi } from '@/composables/ProductionPlanning/useProductionPlanningApi.js';
+import { computeThroughputSeconds } from '@/utils/productionPlanning.js';
 
 const router = useRouter();
 const api = useProductionPlanningApi();
@@ -407,6 +410,7 @@ const saving = ref(false);
 const newProcessName = ref('');
 const newProcessDepartment = ref('');
 const newProcessTime = ref(0);
+const newProcessManualTime = ref(0);
 const newProcessTimeSource = ref('manual');
 const newProcessMode = ref('MANUAL');
 // const estimating = ref(false);
@@ -414,6 +418,7 @@ const selectedProcesses = ref([]);
 const jobItems = ref([]);
 const autoDepartmentId = ref(null);
 const autoJobName = ref('');
+const autoModeName = ref('');
 const departmentAutoFilled = ref(false);
 const departmentAvailability = reactive({});
 const snackbarSuccess = ref(false);
@@ -431,6 +436,8 @@ const planForm = ref({
   customer_name: '',
   order_name: '',
   order_quantity: 0,
+  component_count: 0,
+  pad_count: 0,
   target_quantity: 0,
   production_date: defaultDate,
   period_type: 'DAY',
@@ -444,7 +451,14 @@ const planForm = ref({
 const processModeOptions = [
   { value: 'MANUAL', label: 'Thủ công' },
   { value: 'MACHINE', label: 'Sử dụng máy' },
+  { value: 'PREPARATION', label: 'Chuẩn bị' },
 ];
+
+const processModeColors = {
+  MANUAL: 'primary',
+  MACHINE: 'secondary',
+  PREPARATION: 'warning',
+};
 
 const jobItemNames = computed(() => {
   const names = jobItems.value
@@ -469,6 +483,94 @@ function findJobByName(name) {
   );
 }
 
+function normalizeProcessMode(value) {
+  const mode = String(value || '').toUpperCase();
+  return processModeOptions.some((option) => option.value === mode)
+    ? mode
+    : 'MANUAL';
+}
+
+function processModeLabel(mode) {
+  return (
+    processModeOptions.find((option) => option.value === mode)?.label ||
+    'Thủ công'
+  );
+}
+
+function syncProcessThroughputTimes() {
+  if (!selectedProcesses.value.length) return;
+  const counts = {
+    component_count: planForm.value.component_count,
+    pad_count: planForm.value.pad_count,
+  };
+  selectedProcesses.value = selectedProcesses.value.map((process) => {
+    const throughputTime = computeThroughputSeconds(
+      findJobByName(process.name),
+      counts
+    );
+    const manualTime = Math.max(
+      0,
+      Number(
+        process.manual_standard_time_seconds ?? process.standard_time_seconds
+      ) || 0
+    );
+    const nextSeconds = throughputTime ?? manualTime;
+    const nextSource = throughputTime
+      ? 'throughput'
+      : process.manual_time_source || 'manual';
+    if (
+      process.standard_time_seconds === nextSeconds &&
+      process.time_source === nextSource
+    ) {
+      return process;
+    }
+    return {
+      ...process,
+      standard_time_seconds: nextSeconds,
+      time_source: nextSource,
+    };
+  });
+}
+
+function syncNewProcessTime() {
+  const throughputTime = computeThroughputSeconds(
+    findJobByName(newProcessName.value),
+    {
+      component_count: planForm.value.component_count,
+      pad_count: planForm.value.pad_count,
+    }
+  );
+  if (throughputTime != null) {
+    newProcessTime.value = throughputTime;
+    newProcessTimeSource.value = 'throughput';
+    return;
+  }
+  newProcessTime.value = newProcessManualTime.value;
+  newProcessTimeSource.value = 'manual';
+}
+
+function onNewProcessTimeInput(value) {
+  newProcessManualTime.value = Math.max(0, Number(value) || 0);
+  newProcessTime.value = newProcessManualTime.value;
+  newProcessTimeSource.value = 'manual';
+}
+
+function syncThroughputTimes() {
+  syncProcessThroughputTimes();
+  syncNewProcessTime();
+}
+
+watch(
+  [
+    () => planForm.value.component_count,
+    () => planForm.value.pad_count,
+    newProcessName,
+    jobItems,
+  ],
+  syncThroughputTimes,
+  { deep: true }
+);
+
 function clearAutoDepartment() {
   newProcessDepartment.value = '';
   autoDepartmentId.value = null;
@@ -480,6 +582,10 @@ function onProcessNameChange(value) {
   const name = String(value || '').trim();
   if (!name) {
     if (departmentAutoFilled.value) clearAutoDepartment();
+    if (autoModeName.value) {
+      newProcessMode.value = 'MANUAL';
+      autoModeName.value = '';
+    }
     return;
   }
   const job = findJobByName(name);
@@ -488,10 +594,16 @@ function onProcessNameChange(value) {
     autoDepartmentId.value = job.department_id ?? null;
     autoJobName.value = job.name;
     departmentAutoFilled.value = true;
+    newProcessMode.value = normalizeProcessMode(job.work_type);
+    autoModeName.value = job.name;
     return;
   }
   if (departmentAutoFilled.value && name !== autoJobName.value) {
     clearAutoDepartment();
+  }
+  if (autoModeName.value && name !== autoModeName.value) {
+    newProcessMode.value = 'MANUAL';
+    autoModeName.value = '';
   }
 }
 
@@ -533,24 +645,34 @@ function addManualProcess() {
     snackbarFailed.value = true;
     return;
   }
+  const displayedTime = Math.max(0, Number(newProcessTime.value) || 0);
+  const manualTime = Math.max(0, Number(newProcessManualTime.value) || 0);
   selectedProcesses.value.push({
     name,
     department_name: departmentName,
     department_id: autoDepartmentId.value,
-    standard_time_seconds: Math.max(0, Number(newProcessTime.value) || 0),
+    standard_time_seconds: displayedTime,
+    manual_standard_time_seconds: manualTime,
+    manual_time_source:
+      newProcessTimeSource.value === 'throughput'
+        ? 'manual'
+        : newProcessTimeSource.value,
     time_source: newProcessTimeSource.value,
-    mode: newProcessMode.value,
+    mode: normalizeProcessMode(newProcessMode.value),
     station_count: 0,
   });
   if (departmentName && departmentAvailability[departmentName] === undefined) {
     departmentAvailability[departmentName] = 0;
   }
+  syncProcessThroughputTimes();
   newProcessName.value = '';
   newProcessDepartment.value = '';
   autoDepartmentId.value = null;
   autoJobName.value = '';
+  autoModeName.value = '';
   departmentAutoFilled.value = false;
   newProcessTime.value = 0;
+  newProcessManualTime.value = 0;
   newProcessTimeSource.value = 'manual';
   newProcessMode.value = 'MANUAL';
 }
@@ -650,6 +772,7 @@ async function submit() {
         department_id: process.department_id ?? null,
         standard_time_seconds: Number(process.standard_time_seconds || 0),
         use_machine: process.mode === 'MACHINE' ? 1 : 0,
+        work_type: normalizeProcessMode(process.mode),
         sequence: index + 1,
         planned_quantity: planForm.value.target_quantity,
       })),

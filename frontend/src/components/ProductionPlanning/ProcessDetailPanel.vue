@@ -15,14 +15,24 @@
           </div>
         </div>
 
-        <v-chip
-          size="small"
-          variant="tonal"
-          :color="statusColor(process.status)"
-          prepend-icon="mdi-speedometer"
-        >
-          Năng lực {{ formatNumber(process.capacity_quantity, 0) }} pcs
-        </v-chip>
+        <div class="d-flex flex-wrap align-center justify-end ga-2">
+          <v-chip
+            size="small"
+            variant="tonal"
+            :color="workTypeColor"
+            prepend-icon="mdi-cog-outline"
+          >
+            {{ workTypeLabel }}
+          </v-chip>
+          <v-chip
+            size="small"
+            variant="tonal"
+            :color="statusColor(process.status)"
+            prepend-icon="mdi-speedometer"
+          >
+            Năng lực {{ formatNumber(process.capacity_quantity, 0) }} pcs
+          </v-chip>
+        </div>
       </div>
 
       <v-row dense class="mt-3">
@@ -246,6 +256,18 @@ const STATUS_COLOR = {
   NO_DATA: "grey",
 };
 
+const WORK_TYPE_LABEL = {
+  MANUAL: "Thủ công",
+  MACHINE: "Sử dụng máy",
+  PREPARATION: "Chuẩn bị",
+};
+
+const WORK_TYPE_COLOR = {
+  MANUAL: "primary",
+  MACHINE: "secondary",
+  PREPARATION: "warning",
+};
+
 const manualOverride = computed(
   () =>
     props.override.manual_manpower !== undefined &&
@@ -274,6 +296,15 @@ const processTitle = computed(() => {
 });
 
 const isMachine = computed(() => toNumber(props.process.use_machine) === 1);
+
+const workTypeCode = computed(() => {
+  const value = String(props.process.work_type || "").toUpperCase();
+  if (WORK_TYPE_LABEL[value]) return value;
+  return isMachine.value ? "MACHINE" : "MANUAL";
+});
+
+const workTypeLabel = computed(() => WORK_TYPE_LABEL[workTypeCode.value]);
+const workTypeColor = computed(() => WORK_TYPE_COLOR[workTypeCode.value]);
 
 const maxManual = computed(() => {
   const available =

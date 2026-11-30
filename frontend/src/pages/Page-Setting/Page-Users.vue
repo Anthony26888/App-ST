@@ -5,7 +5,11 @@
       :crumbs="[{ title: 'Cài đặt', to: '/Cai-dat' }, { title: 'Thành viên' }]"
     />
     <v-card-text class="d-flex flex-column flex-grow-1" style="min-height: 0">
-      <v-card variant="elevated" elevation="0" class="rounded-xl border app-card-fill">
+      <v-card
+        variant="elevated"
+        elevation="0"
+        class="rounded-xl border app-card-fill"
+      >
         <v-card-title class="d-flex align-center pe-2">
           <ButtonAdd @add="DialogAdd = true" />
           <p class="text-subtitle-1 font-weight-thin text-subtitle-1 ms-2">
@@ -15,13 +19,13 @@
           <InputSearch v-model="search" />
         </v-card-title>
         <AppDataTable
-            :virtual="false"
-            :headers="Headers"
-            :items="users"
-            :search="search"
-            :items-per-page="10"
-            :loading="DialogLoading"
-          >
+          :virtual="false"
+          :headers="Headers"
+          :items="users"
+          :search="search"
+          :items-per-page="10"
+          :loading="DialogLoading"
+        >
           <template v-slot:item.id="{ value }">
             <ButtonEdit @click="GetItem(value)" />
           </template>
@@ -75,13 +79,10 @@
             'Admin',
             'Kế hoạch',
             'Thủ kho',
-            'Kinh doanh',
             'Quản lý kinh doanh',
             'Quản lý tổng',
-            'Nhân viên',
             'Quản lý sản xuất',
-            'Quản lý bảo trì',
-            'Quản lý QC',
+            'Quản lý kỹ thuật',
           ]"
           variant="solo-filled"
           v-model="Level_Edit"
@@ -92,8 +93,7 @@
       <ButtonDelete @delete="DialogRemove = true" />
       <v-spacer></v-spacer>
       <ButtonCancel @cancel="DialogEdit = false" />
-      <ButtonSave
-      :disabled="DialogLoading" @save="SaveEdit()" class="ms-2" />
+      <ButtonSave :disabled="DialogLoading" @save="SaveEdit()" class="ms-2" />
     </template>
   </BaseDialog>
 
@@ -111,23 +111,19 @@
       label="Phân quyền"
       :items="[
         'Admin',
+        'Quản lý tổng',
         'Kế hoạch',
         'Thủ kho',
-        'Kinh doanh',
         'Quản lý kinh doanh',
-        'Quản lý tổng',
-        'Nhân viên',
         'Quản lý sản xuất',
-        'Quản lý bảo trì',
-        'Quản lý QC',
+        'Quản lý kỹ thuật',
       ]"
       variant="solo-filled"
       v-model="Level_Add"
     />
     <template v-slot:actions>
       <ButtonCancel @cancel="DialogAdd = false" />
-      <ButtonSave
-      :disabled="DialogLoading" @save="SaveAdd()" />
+      <ButtonSave :disabled="DialogLoading" @save="SaveAdd()" />
     </template>
   </BaseDialog>
 
@@ -138,28 +134,28 @@
 <script setup>
 // ===== IMPORTS =====
 // Core dependencies
-import axios from "axios";
-import { ref, watch, reactive } from "vue";
+import axios from 'axios';
+import { ref, reactive } from 'vue';
 
 // Composables
-import { useUsers } from "@/composables/Settings/useUsers";
+import { useUsers } from '@/composables/Settings/useUsers';
 
 // Components
-import InputSearch from "@/components/Input-Search.vue";
-import PageHeader from "@/components/Page-Header.vue";
-import InputField from "@/components/Input-Field.vue";
-import InputSelect from "@/components/Input-Select.vue";
-import SnackbarSuccess from "@/components/Snackbar-Success.vue";
-import SnackbarFailed from "@/components/Snackbar-Failed.vue";
-import Loading from "@/components/Loading.vue";
-import ButtonSave from "@/components/Button-Save.vue";
-import ButtonCancel from "@/components/Button-Cancel.vue";
-import ButtonDelete from "@/components/Button-Delete.vue";
-import ButtonBack from "@/components/Button-Back.vue";
-import ButtonAdd from "@/components/Button-Add.vue";
-import AppDataTable from "@/components/App-DataTable.vue";
-import ButtonEdit from "@/components/Button-Edit.vue";
-import BaseDialog from "@/components/BaseDialog.vue";
+import InputSearch from '@/components/Input-Search.vue';
+import PageHeader from '@/components/Page-Header.vue';
+import InputField from '@/components/Input-Field.vue';
+import InputSelect from '@/components/Input-Select.vue';
+import SnackbarSuccess from '@/components/Snackbar-Success.vue';
+import SnackbarFailed from '@/components/Snackbar-Failed.vue';
+import Loading from '@/components/Loading.vue';
+import ButtonSave from '@/components/Button-Save.vue';
+import ButtonCancel from '@/components/Button-Cancel.vue';
+import ButtonDelete from '@/components/Button-Delete.vue';
+import ButtonBack from '@/components/Button-Back.vue';
+import ButtonAdd from '@/components/Button-Add.vue';
+import AppDataTable from '@/components/App-DataTable.vue';
+import ButtonEdit from '@/components/Button-Edit.vue';
+import BaseDialog from '@/components/BaseDialog.vue';
 
 // ===== STATE MANAGEMENT =====
 // API Configuration
@@ -179,40 +175,40 @@ const DialogLoading = ref(false); // Loading state
 
 // ===== MESSAGE DIALOG =====
 // Message for success and error notifications
-const MessageDialog = ref("");
-const MessageErrorDialog = ref("");
+const MessageDialog = ref('');
+const MessageErrorDialog = ref('');
 
 // ===== FORM STATES =====
 // Current item being processed
-const GetID = ref("");
+const GetID = ref('');
 
 // Edit form states
-const Username_Edit = ref(""); // Username for editing
-const FullName_Edit = ref(""); // Full name for editing
-const Email_Edit = ref(""); // Email for editing
-const Level_Edit = ref(""); // User level for editing
+const Username_Edit = ref(''); // Username for editing
+const FullName_Edit = ref(''); // Full name for editing
+const Email_Edit = ref(''); // Email for editing
+const Level_Edit = ref(''); // User level for editing
 
 // Add form states
-const Username_Add = ref(""); // Username for adding
-const FullName_Add = ref(""); // Full name for adding
-const Email_Add = ref(""); // Email for adding
-const Password_Add = ref(""); // Password for adding
-const Level_Add = ref(""); // User level for adding
+const Username_Add = ref(''); // Username for adding
+const FullName_Add = ref(''); // Full name for adding
+const Email_Add = ref(''); // Email for adding
+const Password_Add = ref(''); // Password for adding
+const Level_Add = ref(''); // User level for adding
 
 // ===== TABLE CONFIGURATION =====
 // Search and pagination states
-const search = ref("");
+const search = ref('');
 const itemsPerPage = ref(15);
 const page = ref(1);
 
 // Table headers configuration
 const Headers = ref([
-  { key: "Username", title: "Tài khoản", width: "150px", noWrap: true },
-  { key: "FullName", title: "Tên người dùng", width: "200px", noWrap: true },
-  { key: "Email", title: "Email", width: "200px", noWrap: true },
-  { key: "Level", title: "Phân quyền", width: "150px", noWrap: true },
-  { key: "Date", title: "Ngày tạo", width: "150px", noWrap: true },
-  { key: "id", title: "Thao tác", width: "100px", noWrap: true },
+  { key: 'Username', title: 'Tài khoản', width: '150px', noWrap: true },
+  { key: 'FullName', title: 'Tên người dùng', width: '200px', noWrap: true },
+  { key: 'Email', title: 'Email', width: '200px', noWrap: true },
+  { key: 'Level', title: 'Phân quyền', width: '150px', noWrap: true },
+  { key: 'Date', title: 'Ngày tạo', width: '150px', noWrap: true },
+  { key: 'id', title: 'Thao tác', width: '100px', noWrap: true },
 ]);
 
 // ===== CRUD OPERATIONS =====
@@ -246,12 +242,12 @@ const SaveEdit = async () => {
   try {
     const response = await axios.put(
       `${Url}/Users/Edit-User/${GetID.value}`,
-      formData,
+      formData
     );
-    MessageDialog.value = "Cập nhật người dùng thành công";
+    MessageDialog.value = 'Cập nhật người dùng thành công';
     Reset();
   } catch (error) {
-    MessageErrorDialog.value = "Cập nhật người dùng thất bại";
+    MessageErrorDialog.value = 'Cập nhật người dùng thất bại';
     Error();
   }
 };
@@ -262,14 +258,14 @@ const SaveEdit = async () => {
  */
 const SaveAdd = async () => {
   if (!Username_Add.value || !Password_Add.value) {
-    MessageErrorDialog.value = "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu";
+    MessageErrorDialog.value = 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu';
     DialogFailed.value = true;
     return;
   }
   DialogLoading.value = true;
   const now = new Date();
-  const day = String(now.getDate()).padStart(2, "0");
-  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, '0');
+  const month = String(now.getMonth() + 1).padStart(2, '0');
   const year = String(now.getFullYear()).slice(-2);
   const DateNow = `${day}/${month}/${year}`;
 
@@ -284,11 +280,11 @@ const SaveAdd = async () => {
 
   try {
     const response = await axios.post(`${Url}/Users/register`, formData);
-    MessageDialog.value = "Thêm người dùng thành công";
+    MessageDialog.value = 'Thêm người dùng thành công';
     Reset();
   } catch (error) {
     MessageErrorDialog.value =
-      error.response?.data?.error || "Thêm người dùng thất bại";
+      error.response?.data?.error || 'Thêm người dùng thất bại';
     Error();
   }
 };
@@ -301,13 +297,13 @@ const RemoveUser = async () => {
   DialogLoading.value = true;
   try {
     const response = await axios.delete(
-      `${Url}/Users/delete-user/${GetID.value}`,
+      `${Url}/Users/delete-user/${GetID.value}`
     );
-    MessageDialog.value = "Xoá người dùng thành công";
+    MessageDialog.value = 'Xoá người dùng thành công';
     Reset();
   } catch (error) {
-    console.error("Error deleting user:", error);
-    MessageErrorDialog.value = "Xoá người dùng thất bại";
+    console.error('Error deleting user:', error);
+    MessageErrorDialog.value = 'Xoá người dùng thất bại';
     Error();
   }
 };
@@ -323,12 +319,12 @@ function Reset() {
   DialogEdit.value = false;
   DialogAdd.value = false;
   DialogLoading.value = false;
-  GetID.value = "";
-  Username_Add.value = "";
-  FullName_Add.value = "";
-  Email_Add.value = "";
-  Password_Add.value = "";
-  Level_Add.value = "";
+  GetID.value = '';
+  Username_Add.value = '';
+  FullName_Add.value = '';
+  Email_Add.value = '';
+  Password_Add.value = '';
+  Level_Add.value = '';
 }
 
 /**
