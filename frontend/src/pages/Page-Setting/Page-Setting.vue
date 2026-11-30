@@ -1,12 +1,14 @@
 <template lang="">
   <v-card variant="text">
-    <PageHeader :crumbs="[{ title: 'Hệ thống'}]" />
+    <PageHeader :crumbs="[{ title: 'Hệ thống' }]" />
     <v-card-text>
       <v-container>
         <v-card variant="outlined" class="rounded-xl mb-4">
           <v-card-title class="d-flex align-center flex-wrap ga-2">
             <v-icon color="primary">mdi-api</v-icon>
-            <span class="text-subtitle-1 font-weight-bold">Kết nối DigiKey</span>
+            <span class="text-subtitle-1 font-weight-bold"
+              >Kết nối DigiKey</span
+            >
             <v-chip
               size="small"
               variant="tonal"
@@ -32,6 +34,7 @@
               variant="tonal"
               color="error"
               size="small"
+              class="text-caption"
               prepend-icon="mdi-link-off"
               :loading="digikeyLoading"
               @click="disconnectDigikey"
@@ -43,6 +46,7 @@
               variant="tonal"
               color="primary"
               size="small"
+              class="text-caption"
               prepend-icon="mdi-link"
               :loading="digikeyLoading"
               :disabled="digikeyStatus && !digikeyStatus.configured"
@@ -88,13 +92,17 @@
                 </div>
               </div>
               <div>
-                <div class="text-caption text-medium-emphasis">MyLists quota</div>
+                <div class="text-caption text-medium-emphasis">
+                  MyLists quota
+                </div>
                 <div class="font-weight-medium">
                   {{ formatQuota(digikeyStatus?.quota?.mylists) }}
                 </div>
               </div>
               <div>
-                <div class="text-caption text-medium-emphasis">ProductInfo quota</div>
+                <div class="text-caption text-medium-emphasis">
+                  ProductInfo quota
+                </div>
                 <div class="font-weight-medium">
                   {{ formatQuota(digikeyStatus?.quota?.productinfo) }}
                 </div>
@@ -130,6 +138,7 @@
               color="primary"
               size="small"
               prepend-icon="mdi-lan-connect"
+              class="text-caption"
               :loading="mouserTesting"
               :disabled="!mouserStatus?.configured"
               @click="testMouserConnection"
@@ -187,11 +196,7 @@
           </v-card-text>
         </v-card>
 
-        <v-card
-          v-if="isAdmin"
-          variant="outlined"
-          class="rounded-xl mb-4"
-        >
+        <v-card v-if="isAdmin" variant="outlined" class="rounded-xl mb-4">
           <v-card-title class="d-flex align-center flex-wrap ga-2">
             <v-icon color="secondary">mdi-robot-outline</v-icon>
             <span class="text-subtitle-1 font-weight-bold"
@@ -210,10 +215,10 @@
             >
               {{
                 aiSettings?.enabled && aiSettings?.has_api_key
-                  ? "Đã bật"
+                  ? 'Đã bật'
                   : aiSettings?.enabled
-                    ? "Thiếu API key"
-                    : "Đang tắt"
+                    ? 'Thiếu API key'
+                    : 'Đang tắt'
               }}
             </v-chip>
             <v-spacer />
@@ -221,7 +226,8 @@
               variant="tonal"
               color="primary"
               size="small"
-              prepend-icon="mdi-connection-test"
+              prepend-icon="mdi-brain"
+              class="text-caption"
               :loading="aiTesting"
               @click="testAiConnection"
             >
@@ -295,7 +301,9 @@
                   variant="outlined"
                   hide-details
                   autocomplete="off"
-                  :placeholder="aiSettings?.has_api_key ? 'Đã lưu (nhập mới để thay)' : ''"
+                  :placeholder="
+                    aiSettings?.has_api_key ? 'Đã lưu (nhập mới để thay)' : ''
+                  "
                 />
               </v-col>
               <v-col cols="12" md="4">
@@ -316,6 +324,7 @@
                 variant="flat"
                 size="small"
                 prepend-icon="mdi-content-save-outline"
+                class="text-caption"
                 :loading="aiSaving"
                 @click="saveAiSettings"
               >
@@ -327,6 +336,7 @@
                 variant="tonal"
                 size="small"
                 prepend-icon="mdi-delete-outline"
+                class="text-caption"
                 :loading="aiSaving"
                 @click="clearAiSettings"
               >
@@ -336,8 +346,8 @@
 
             <div class="text-caption text-medium-emphasis mt-3">
               API key được mã hoá AES-256-GCM và lưu ở backend, không hiển thị
-              ra trình duyệt. Chỉ dùng cho suy luận thời gian định mức của
-              công đoạn trong module Kế hoạch sản xuất.
+              ra trình duyệt. Chỉ dùng cho suy luận thời gian định mức của công
+              đoạn trong module Kế hoạch sản xuất.
             </div>
           </v-card-text>
         </v-card>
@@ -604,19 +614,19 @@
 <script setup>
 // ===== IMPORTS =====
 // Core dependencies
-import axios from "axios";
-import { computed, onMounted, reactive, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import axios from 'axios';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 
 // Components
-import ButtonDelete from "@/components/Button-Delete.vue";
-import PageHeader from "@/components/Page-Header.vue";
-import ButtonCancel from "@/components/Button-Cancel.vue";
-import ButtonDownload from "@/components/Button-Download.vue";
-import SnackbarSuccess from "@/components/Snackbar-Success.vue";
-import SnackbarFailed from "@/components/Snackbar-Failed.vue";
-import Loading from "@/components/Loading.vue";
-import BaseDialog from "@/components/BaseDialog.vue";
+import ButtonDelete from '@/components/Button-Delete.vue';
+import PageHeader from '@/components/Page-Header.vue';
+import ButtonCancel from '@/components/Button-Cancel.vue';
+import ButtonDownload from '@/components/Button-Download.vue';
+import SnackbarSuccess from '@/components/Snackbar-Success.vue';
+import SnackbarFailed from '@/components/Snackbar-Failed.vue';
+import Loading from '@/components/Loading.vue';
+import BaseDialog from '@/components/BaseDialog.vue';
 
 // ===== STATE MANAGEMENT =====
 // API Configuration
@@ -627,26 +637,26 @@ const router = useRouter();
 // ===== DIGIKEY =====
 const digikeyStatus = ref(null);
 const digikeyLoading = ref(false);
-const digikeyMessage = ref("");
-const digikeyError = ref("");
+const digikeyMessage = ref('');
+const digikeyError = ref('');
 
 // ===== MOUSER =====
 const mouserStatus = ref(null);
 const mouserTesting = ref(false);
-const mouserMessage = ref("");
-const mouserError = ref("");
+const mouserMessage = ref('');
+const mouserError = ref('');
 
 // ===== AI (ước tính TG định mức cho Production Planning) =====
 const aiSettings = ref(null);
 const aiSaving = ref(false);
 const aiTesting = ref(false);
-const aiMessage = ref("");
-const aiError = ref("");
+const aiMessage = ref('');
+const aiError = ref('');
 const aiForm = reactive({
-  provider: "groq",
-  base_url: "",
-  model: "",
-  api_key: "",
+  provider: 'groq',
+  base_url: '',
+  model: '',
+  api_key: '',
   enabled: false,
 });
 
@@ -656,24 +666,21 @@ const aiProviders = computed(() =>
     label: preset.label,
     base_url: preset.base_url,
     model: preset.model,
-  })),
+  }))
 );
 
-const isAdmin = computed(
-  () => localStorage.getItem("LevelUser") === "Admin",
-);
+const isAdmin = computed(() => localStorage.getItem('LevelUser') === 'Admin');
 
 async function loadAiSettings() {
   try {
     const { data } = await axios.get(`${Url}/Settings/AI`);
     aiSettings.value = data;
-    aiForm.provider = data.provider || "groq";
-    aiForm.base_url = data.base_url || "";
-    aiForm.model = data.model || "";
+    aiForm.provider = data.provider || 'groq';
+    aiForm.base_url = data.base_url || '';
+    aiForm.model = data.model || '';
     aiForm.enabled = !!data.enabled;
   } catch (error) {
-    aiError.value =
-      error.response?.data?.error || "Không tải được cấu hình AI";
+    aiError.value = error.response?.data?.error || 'Không tải được cấu hình AI';
   }
 }
 
@@ -686,8 +693,8 @@ function applyProviderPreset(provider) {
 
 async function saveAiSettings() {
   aiSaving.value = true;
-  aiMessage.value = "";
-  aiError.value = "";
+  aiMessage.value = '';
+  aiError.value = '';
   try {
     const { data } = await axios.put(`${Url}/Settings/AI`, {
       provider: aiForm.provider,
@@ -696,11 +703,11 @@ async function saveAiSettings() {
       api_key: aiForm.api_key,
       enabled: aiForm.enabled,
     });
-    aiForm.api_key = "";
-    aiMessage.value = data.message || "Đã lưu cấu hình AI";
+    aiForm.api_key = '';
+    aiMessage.value = data.message || 'Đã lưu cấu hình AI';
     await loadAiSettings();
   } catch (error) {
-    aiError.value = error.response?.data?.error || "Không lưu được cấu hình AI";
+    aiError.value = error.response?.data?.error || 'Không lưu được cấu hình AI';
   } finally {
     aiSaving.value = false;
   }
@@ -708,16 +715,16 @@ async function saveAiSettings() {
 
 async function clearAiSettings() {
   aiSaving.value = true;
-  aiMessage.value = "";
-  aiError.value = "";
+  aiMessage.value = '';
+  aiError.value = '';
   try {
     const { data } = await axios.delete(`${Url}/Settings/AI`);
-    aiForm.api_key = "";
+    aiForm.api_key = '';
     aiForm.enabled = false;
-    aiMessage.value = data.message || "Đã xoá cấu hình AI";
+    aiMessage.value = data.message || 'Đã xoá cấu hình AI';
     await loadAiSettings();
   } catch (error) {
-    aiError.value = error.response?.data?.error || "Không xoá được cấu hình AI";
+    aiError.value = error.response?.data?.error || 'Không xoá được cấu hình AI';
   } finally {
     aiSaving.value = false;
   }
@@ -725,8 +732,8 @@ async function clearAiSettings() {
 
 async function testAiConnection() {
   aiTesting.value = true;
-  aiMessage.value = "";
-  aiError.value = "";
+  aiMessage.value = '';
+  aiError.value = '';
   try {
     const { data } = await axios.post(`${Url}/Settings/AI/Test`);
     aiMessage.value = data.message;
@@ -734,25 +741,25 @@ async function testAiConnection() {
     aiError.value =
       error.response?.data?.message ||
       error.response?.data?.error ||
-      "Không kiểm tra được kết nối AI";
+      'Không kiểm tra được kết nối AI';
   } finally {
     aiTesting.value = false;
   }
 }
 
 function formatTokenExpiry(value) {
-  if (!value) return "—";
+  if (!value) return '—';
   const date = new Date(Number(value));
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("vi-VN");
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('vi-VN');
 }
 
 function formatQuota(state) {
-  if (!state) return "Chưa có dữ liệu";
+  if (!state) return 'Chưa có dữ liệu';
   if (state.dailyRemaining != null && state.dailyLimit != null) {
     return `${state.dailyRemaining}/${state.dailyLimit}`;
   }
-  return "Chưa có dữ liệu";
+  return 'Chưa có dữ liệu';
 }
 
 async function loadDigikeyStatus() {
@@ -763,10 +770,10 @@ async function loadDigikeyStatus() {
     digikeyStatus.value = {
       configured: false,
       connected: false,
-      account_id: "",
+      account_id: '',
     };
     digikeyError.value =
-      error.response?.data?.error || "Không tải được trạng thái DigiKey";
+      error.response?.data?.error || 'Không tải được trạng thái DigiKey';
   }
 }
 
@@ -775,24 +782,24 @@ async function loadMouserStatus() {
     const { data } = await axios.get(`${Url}/Settings/Mouser`);
     mouserStatus.value = data;
   } catch (error) {
-    mouserStatus.value = { configured: false, api_key_hint: "" };
+    mouserStatus.value = { configured: false, api_key_hint: '' };
     mouserError.value =
-      error.response?.data?.error || "Không tải được trạng thái Mouser";
+      error.response?.data?.error || 'Không tải được trạng thái Mouser';
   }
 }
 
 async function testMouserConnection() {
   mouserTesting.value = true;
-  mouserMessage.value = "";
-  mouserError.value = "";
+  mouserMessage.value = '';
+  mouserError.value = '';
   try {
     const { data } = await axios.post(`${Url}/Settings/Mouser/Test`);
-    mouserMessage.value = data.message || "Kết nối Mouser thành công.";
+    mouserMessage.value = data.message || 'Kết nối Mouser thành công.';
   } catch (error) {
     mouserError.value =
       error.response?.data?.message ||
       error.response?.data?.error ||
-      "Không kiểm tra được kết nối Mouser";
+      'Không kiểm tra được kết nối Mouser';
   } finally {
     mouserTesting.value = false;
   }
@@ -800,41 +807,40 @@ async function testMouserConnection() {
 
 async function connectDigikey() {
   digikeyLoading.value = true;
-  digikeyError.value = "";
+  digikeyError.value = '';
   try {
     const { data } = await axios.get(`${Url}/DigiKey/OAuth/Start`);
-    if (!data?.url) throw new Error("DigiKey không trả URL kết nối.");
+    if (!data?.url) throw new Error('DigiKey không trả URL kết nối.');
     window.location.href = data.url;
   } catch (error) {
     digikeyError.value =
-      error.response?.data?.error || error.message || "Kết nối thất bại";
+      error.response?.data?.error || error.message || 'Kết nối thất bại';
     digikeyLoading.value = false;
   }
 }
 
 async function disconnectDigikey() {
   digikeyLoading.value = true;
-  digikeyError.value = "";
+  digikeyError.value = '';
   try {
     await axios.post(`${Url}/DigiKey/OAuth/Disconnect`);
-    digikeyMessage.value = "Đã ngắt kết nối DigiKey.";
+    digikeyMessage.value = 'Đã ngắt kết nối DigiKey.';
     await loadDigikeyStatus();
   } catch (error) {
-    digikeyError.value =
-      error.response?.data?.error || "Ngắt kết nối thất bại";
+    digikeyError.value = error.response?.data?.error || 'Ngắt kết nối thất bại';
   } finally {
     digikeyLoading.value = false;
   }
 }
 
 function handleDigikeyQuery() {
-  const result = String(route.query.digikey || "");
+  const result = String(route.query.digikey || '');
   if (!result) return;
-  if (result === "connected") {
-    digikeyMessage.value = "Kết nối DigiKey thành công.";
-  } else if (result === "error") {
+  if (result === 'connected') {
+    digikeyMessage.value = 'Kết nối DigiKey thành công.';
+  } else if (result === 'error') {
     digikeyError.value = String(
-      route.query.message || "Kết nối DigiKey thất bại.",
+      route.query.message || 'Kết nối DigiKey thất bại.'
     );
   }
   const query = { ...route.query };
@@ -854,10 +860,10 @@ onMounted(async () => {
 
 // ===== DIALOG STATES =====
 // Control visibility of various dialogs
-const DialogRemoveWareHouse = ref(false);    // Remove warehouse confirmation dialog
-const DialogRemoveWareHouse2 = ref(false);   // Remove warehouse2 confirmation dialog
-const DialogRemoveCheckBOM = ref(false);     // Remove BOM check confirmation dialog
-const DialogRemoveProject = ref(false); 
+const DialogRemoveWareHouse = ref(false); // Remove warehouse confirmation dialog
+const DialogRemoveWareHouse2 = ref(false); // Remove warehouse2 confirmation dialog
+const DialogRemoveCheckBOM = ref(false); // Remove BOM check confirmation dialog
+const DialogRemoveProject = ref(false);
 const DialogRemoveManufacture = ref(false);
 const DialogRemoveSummary = ref(false);
 const DialogRemoveMaintenance = ref(false);
@@ -865,14 +871,14 @@ const DialogRemovePnP = ref(false);
 const DialogDownloadData = ref(false);
 
 // Remove project confirmation dialog
-const DialogSuccess = ref(false);            // Success notification
-const DialogFailed = ref(false);             // Error notification
-const DialogLoading = ref(false);            // Loading state
+const DialogSuccess = ref(false); // Success notification
+const DialogFailed = ref(false); // Error notification
+const DialogLoading = ref(false); // Loading state
 
 // ===== MESSAGE DIALOG =====
 // Message for success and error notifications
-const MessageDialog = ref("");
-const MessageErrorDialog = ref("");
+const MessageDialog = ref('');
+const MessageErrorDialog = ref('');
 // ===== CRUD OPERATIONS =====
 /**
  * Removes all warehouse data
@@ -882,11 +888,11 @@ const RemoveWareHouse = async () => {
   try {
     const response = await axios.delete(`${Url}/WareHouse/delete-all`);
     console.log(response);
-    MessageDialog.value = "Đã xoá dữ liệu thành công"
+    MessageDialog.value = 'Đã xoá dữ liệu thành công';
     Reset();
   } catch (error) {
-    console.error("Error deleting warehouse data:", error);
-    MessageErrorDialog.value ="Xảy ra lỗi khi xoá"
+    console.error('Error deleting warehouse data:', error);
+    MessageErrorDialog.value = 'Xảy ra lỗi khi xoá';
     Error();
   }
 };
@@ -899,11 +905,11 @@ const RemoveWareHouse2 = async () => {
   try {
     const response = await axios.delete(`${Url}/WareHouse2/delete-all`);
     console.log(response);
-    MessageDialog.value = "Xoá dữ liệu thành công";
+    MessageDialog.value = 'Xoá dữ liệu thành công';
     Reset();
   } catch (error) {
-    console.error("Error deleting warehouse2 data:", error);
-    MessageErrorDialog.value = "Xoá dữ liệu thất bại";
+    console.error('Error deleting warehouse2 data:', error);
+    MessageErrorDialog.value = 'Xoá dữ liệu thất bại';
     Error();
   }
 };
@@ -916,11 +922,11 @@ const RemoveCheckBOM = async () => {
   try {
     const response = await axios.delete(`${Url}/CheckBOM/delete-all`);
     console.log(response);
-    MessageDialog.value = "Xoá dữ liệu thành công";
+    MessageDialog.value = 'Xoá dữ liệu thành công';
     Reset();
   } catch (error) {
-    console.error("Error deleting BOM check data:", error);
-    MessageErrorDialog.value = "Xoá dữ liệu thất bại";
+    console.error('Error deleting BOM check data:', error);
+    MessageErrorDialog.value = 'Xoá dữ liệu thất bại';
     Error();
   }
 };
@@ -933,11 +939,11 @@ const RemoveProject = async () => {
   try {
     const response = await axios.delete(`${Url}/Project/delete-all`);
     console.log(response);
-    MessageDialog.value = "Xoá dữ liệu thành công";
+    MessageDialog.value = 'Xoá dữ liệu thành công';
     Reset();
   } catch (error) {
-    console.error("Error deleting project data:", error);
-    MessageErrorDialog.value = "Xoá dữ liệu thất bại";
+    console.error('Error deleting project data:', error);
+    MessageErrorDialog.value = 'Xoá dữ liệu thất bại';
     Error();
   }
 };
@@ -947,11 +953,11 @@ const RemoveManufacture = async () => {
   try {
     const response = await axios.delete(`${Url}/Manufacture/delete-all`);
     console.log(response);
-    MessageDialog.value = "Xoá dữ liệu thành công";
+    MessageDialog.value = 'Xoá dữ liệu thành công';
     Reset();
   } catch (error) {
-    console.error("Error deleting project data:", error);
-    MessageErrorDialog.value = "Xoá dữ liệu thất bại";
+    console.error('Error deleting project data:', error);
+    MessageErrorDialog.value = 'Xoá dữ liệu thất bại';
     Error();
   }
 };
@@ -961,11 +967,11 @@ const RemoveSummary = async () => {
   try {
     const response = await axios.delete(`${Url}/Summary/delete-all`);
     console.log(response);
-    MessageDialog.value = "Xoá dữ liệu thành công";
+    MessageDialog.value = 'Xoá dữ liệu thành công';
     Reset();
   } catch (error) {
-    console.error("Error deleting project data:", error);
-    MessageErrorDialog.value = "Xoá dữ liệu thất bại";
+    console.error('Error deleting project data:', error);
+    MessageErrorDialog.value = 'Xoá dữ liệu thất bại';
     Error();
   }
 };
@@ -975,11 +981,11 @@ const RemoveMaintenance = async () => {
   try {
     const response = await axios.delete(`${Url}/Maintenance/delete-all`);
     console.log(response);
-    MessageDialog.value = "Xoá dữ liệu thành công";
+    MessageDialog.value = 'Xoá dữ liệu thành công';
     Reset();
   } catch (error) {
-    console.error("Error deleting project data:", error);
-    MessageErrorDialog.value = "Xoá dữ liệu thất bại";
+    console.error('Error deleting project data:', error);
+    MessageErrorDialog.value = 'Xoá dữ liệu thất bại';
     Error();
   }
 };
@@ -989,22 +995,21 @@ const RemovePnP = async () => {
   try {
     const response = await axios.delete(`${Url}/FilterBom/delete-all`);
     console.log(response);
-    MessageDialog.value = "Xoá dữ liệu thành công";
+    MessageDialog.value = 'Xoá dữ liệu thành công';
     Reset();
   } catch (error) {
-    console.error("Error deleting project data:", error);
-    MessageErrorDialog.value = "Xoá dữ liệu thất bại";
+    console.error('Error deleting project data:', error);
+    MessageErrorDialog.value = 'Xoá dữ liệu thất bại';
     Error();
   }
 };
 
-
-// Download file database 
+// Download file database
 const downloadDatabase = async () => {
   try {
     DialogLoading.value = true;
     const response = await axios.get(`${Url}/download-db`, {
-      responseType: "blob", // rất quan trọng để nhận file binary
+      responseType: 'blob', // rất quan trọng để nhận file binary
     });
 
     // Tạo blob URL từ response
@@ -1012,9 +1017,9 @@ const downloadDatabase = async () => {
     const url = window.URL.createObjectURL(blob);
 
     // Tạo link download ẩn
-    const link = document.createElement("a");
+    const link = document.createElement('a');
     link.href = url;
-    link.download = "database.db";
+    link.download = 'database.db';
     document.body.appendChild(link);
     link.click();
 
@@ -1022,12 +1027,12 @@ const downloadDatabase = async () => {
     link.remove();
     window.URL.revokeObjectURL(url);
     DialogSuccess.value = true;
-    MessageDialog.value = "Tải fie database thành công"
+    MessageDialog.value = 'Tải fie database thành công';
     DialogDownloadData.value = false;
   } catch (err) {
-    console.error("❌ Lỗi tải database:", err);
+    console.error('❌ Lỗi tải database:', err);
     DialogFailed.value = true;
-    MessageErrorDialog.value = "Lỗi không tải được database"
+    MessageErrorDialog.value = 'Lỗi không tải được database';
     DialogDownloadData.value = false;
   } finally {
     DialogLoading.value = false;
