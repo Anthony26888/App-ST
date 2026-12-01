@@ -284,6 +284,7 @@ const login = async () => {
     localStorage.setItem('token', res.data.token);
     localStorage.setItem('SessionId', res.data.sessionId);
     localStorage.setItem('User', Username.value);
+    localStorage.setItem('Username', Username.value);
     if (rememberMe.value) {
       localStorage.setItem('rememberedUser', Username.value);
     } else {
@@ -314,8 +315,9 @@ const FetchUser = async () => {
     };
 
     const route = routes[LevelUser] || { path: '/', title: 'Kiểm tra số liệu' };
-    router.push(route.path);
+    localStorage.setItem('LevelUser', LevelUser);
     localStorage.setItem('titleNavigation', route.title);
+    router.push(route.path);
     DialogLoading.value = false;
   } catch (error) {
     console.error('Error fetching user data:', error);

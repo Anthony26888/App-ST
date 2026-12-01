@@ -94,7 +94,7 @@ export const NAV_MENU_ITEMS = [
   {
     group: 'Bảo trì',
     icon: 'mdi-wrench-outline',
-    title: 'Bảo trì',
+    title: 'Quản lý thiết bị',
     value: 'Maintenance',
     to: '/Bao-tri',
   },
@@ -169,7 +169,9 @@ export function canAccess(levelUser, section) {
 // Trang mặc định khi bị chặn (trang đầu tiên của section đầu tiên được phép)
 export function defaultPathFor(levelUser) {
   const order =
-    levelUser === 'Quản lý kinh doanh' || levelUser === 'Kinh doanh'
+    levelUser === 'Admin' ||
+    levelUser === 'Quản lý kinh doanh' ||
+    levelUser === 'Kinh doanh'
       ? [
           'Kinh doanh',
           'Sản xuất',

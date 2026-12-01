@@ -116,6 +116,110 @@ function normalizeCostName(value) {
     .replace(/[^A-Z0-9]/g, "");
 }
 
+function columnLetter(number) {
+  let value = Math.max(1, Math.trunc(Number(number) || 1));
+  let result = "";
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    value = Math.floor((value - 1) / 26);
+  }
+  return result;
+}
+
+function hasText(value) {
+  return String(value ?? "").trim().length > 0;
+}
+
+function buildPl1Columns({ hasPair2 = true, hasPair3 = true } = {}) {
+  const columns = {
+    stt: 1,
+    chungLoai: 2,
+    moTa: 3,
+    mfr1: 4,
+    ma1: 5,
+  };
+  let next = 6;
+  if (hasPair2) {
+    columns.mfr2 = next;
+    columns.ma2 = next + 1;
+    next += 2;
+  }
+  if (hasPair3) {
+    columns.mfr3 = next;
+    columns.ma3 = next + 1;
+    next += 2;
+  }
+  columns.qty = next;
+  columns.unit = next + 1;
+  columns.reason = next + 2;
+  columns.viTri = next + 3;
+  columns.donGia = next + 4;
+  columns.thanhTien = next + 5;
+  return columns;
+}
+
+function writePl1Header(pl1Ws, columns, { hasPair2, hasPair3 }) {
+  const labels = new Array(columns.thanhTien).fill("");
+  labels[columns.stt - 1] = "TT";
+  labels[columns.chungLoai - 1] = "Chủng loại";
+  labels[columns.moTa - 1] = "Mô tả";
+  labels[columns.mfr1 - 1] = "Nhà sản xuất \ntham khảo 1";
+  labels[columns.ma1 - 1] = "Mã tham khảo 1";
+  if (hasPair2) {
+    labels[columns.mfr2 - 1] = "Nhà sản xuất \ntham khảo 2";
+    labels[columns.ma2 - 1] = "Mã tham khảo 2";
+  }
+  if (hasPair3) {
+    labels[columns.mfr3 - 1] = "Nhà sản xuất\n tham khảo 3";
+    labels[columns.ma3 - 1] = "Mã tham khảo 3";
+  }
+  labels[columns.qty - 1] = "Số lượng/ \n1 mạch";
+  labels[columns.unit - 1] = "Đơn vị tính";
+  labels[columns.reason - 1] = "Lý do không đủ 3 mã tương đương";
+  labels[columns.viTri - 1] = "Vị trí";
+  labels[columns.donGia - 1] = "Đơn giá";
+  labels[columns.thanhTien - 1] = "Thành tiền";
+
+  const headerRow = pl1Ws.getRow(2);
+  labels.forEach((label, index) => {
+    headerRow.getCell(index + 1).value = label;
+  });
+}
+
+function compactPl1Worksheet(pl1Ws, { hasPair2, hasPair3, columns }) {
+  if (hasPair2 && hasPair3) return;
+
+  const titleCell = pl1Ws.getCell("A1");
+  const titleValue = cloneValue(titleCell.value);
+  const titleStyle = {
+    font: titleCell.font ? { ...titleCell.font } : undefined,
+    fill: titleCell.fill ? { ...titleCell.fill } : undefined,
+    alignment: titleCell.alignment ? { ...titleCell.alignment } : undefined,
+    border: titleCell.border
+      ? JSON.parse(JSON.stringify(titleCell.border))
+      : undefined,
+    numFmt: titleCell.numFmt,
+  };
+  const titleHeight = pl1Ws.getRow(1).height;
+
+  if (!hasPair3) pl1Ws.spliceColumns(8, 2);
+  if (!hasPair2) pl1Ws.spliceColumns(6, 2);
+
+  const titleMerge = (pl1Ws.model.merges || []).find((merge) =>
+    /^A1:[A-Z]+1$/.test(merge),
+  );
+  if (titleMerge) pl1Ws.unMergeCells(titleMerge);
+  pl1Ws.mergeCellsWithoutStyle(`A1:${columnLetter(columns.thanhTien)}1`);
+
+  const restoredTitleCell = pl1Ws.getCell("A1");
+  restoredTitleCell.value = titleValue;
+  copyCellStyle(titleStyle, restoredTitleCell);
+  pl1Ws.getRow(1).height = titleHeight;
+
+  writePl1Header(pl1Ws, columns, { hasPair2, hasPair3 });
+}
+
 function getCostTotalByAliases(costLines, aliases) {
   const normalizedAliases = aliases.map(normalizeCostName);
   return (costLines || [])
@@ -430,7 +534,7 @@ function estimateLeadTimeHeight(value) {
   return Math.min(409, Math.max(62.4, lines * 15.6));
 }
 
-function writePl2Rows(pl2Ws, summaries) {
+function writePl2Rows(pl2Ws, summaries, pl1Columns = buildPl1Columns()) {
   const prototype = snapshotRows(pl2Ws, 3, 3, 11)[0];
   clearRows(pl2Ws, 3, pl2Ws.rowCount, 11);
   truncateRows(pl2Ws, 2);
@@ -459,7 +563,7 @@ function writePl2Rows(pl2Ws, summaries) {
     row.getCell(8).value = s.isBoardLayout
       ? s.hValue
       : {
-          formula: `(F${rowNum}+G${rowNum})/E${rowNum}+'PL1. Chi tiết VTLK'!O${s.pl1GroupRow}`,
+          formula: `(F${rowNum}+G${rowNum})/E${rowNum}+'PL1. Chi tiết VTLK'!${columnLetter(pl1Columns.thanhTien)}${s.pl1GroupRow}`,
           result: s.hValue,
         };
     row.getCell(9).value = {
@@ -480,9 +584,10 @@ function writePl2Rows(pl2Ws, summaries) {
   }
 }
 
-function writePl1Rows(pl1Ws, summaries) {
-  const groupStyle = snapshotRows(pl1Ws, 3, 3, 15)[0];
-  const itemStyle = snapshotRows(pl1Ws, 4, 4, 15)[0];
+function writePl1Rows(pl1Ws, summaries, columns = buildPl1Columns()) {
+  const lastCol = columns.thanhTien;
+  const groupStyle = snapshotRows(pl1Ws, 3, 3, lastCol)[0];
+  const itemStyle = snapshotRows(pl1Ws, 4, 4, lastCol)[0];
 
   const mergesToRemove = (pl1Ws.model.merges || []).filter((m) => {
     const match = m.match(/([A-Z]+)(\d+)/);
@@ -494,7 +599,7 @@ function writePl1Rows(pl1Ws, summaries) {
     } catch {}
   }
 
-  clearRows(pl1Ws, 3, pl1Ws.rowCount, 15);
+  clearRows(pl1Ws, 3, pl1Ws.rowCount, lastCol);
   truncateRows(pl1Ws, 2);
 
   let currentRow = 3;
@@ -507,7 +612,9 @@ function writePl1Rows(pl1Ws, summaries) {
     groupRow.height = 15.6;
     groupRow.getCell(1).value = roman;
     groupRow.getCell(2).value = s.projectName;
-    pl1Ws.mergeCells(`B${groupRowNum}:M${groupRowNum}`);
+    pl1Ws.mergeCells(
+      `B${groupRowNum}:${columnLetter(columns.viTri)}${groupRowNum}`,
+    );
 
     const itemStartRow = currentRow + 1;
     for (let ri = 0; ri < s.pl1Rows.length; ri++) {
@@ -517,21 +624,26 @@ function writePl1Rows(pl1Ws, summaries) {
       const row = pl1Ws.getRow(rowNum);
       row.height = 46.8;
 
-      row.getCell(1).value = ri + 1;
-      row.getCell(2).value = r.chungLoai;
-      row.getCell(3).value = r.moTa;
-      row.getCell(4).value = r.mfr1;
-      row.getCell(5).value = r.ma1;
-      row.getCell(6).value = r.mfr2;
-      row.getCell(7).value = r.ma2;
-      row.getCell(8).value = r.mfr3;
-      row.getCell(9).value = r.ma3;
-      row.getCell(10).value = r.qtyPerBoard;
-      row.getCell(11).value = r.donVi;
-      row.getCell(13).value = r.viTri;
-      row.getCell(14).value = r.donGia;
-      row.getCell(15).value = {
-        formula: `J${rowNum}*N${rowNum}`,
+      row.getCell(columns.stt).value = ri + 1;
+      row.getCell(columns.chungLoai).value = r.chungLoai;
+      row.getCell(columns.moTa).value = r.moTa;
+      row.getCell(columns.mfr1).value = r.mfr1;
+      row.getCell(columns.ma1).value = r.ma1;
+      if (columns.mfr2) {
+        row.getCell(columns.mfr2).value = r.mfr2 || "";
+        row.getCell(columns.ma2).value = r.ma2 || "";
+      }
+      if (columns.mfr3) {
+        row.getCell(columns.mfr3).value = r.mfr3 || "";
+        row.getCell(columns.ma3).value = r.ma3 || "";
+      }
+      row.getCell(columns.qty).value = r.qtyPerBoard;
+      row.getCell(columns.unit).value = r.donVi;
+      row.getCell(columns.reason).value = "";
+      row.getCell(columns.viTri).value = r.viTri;
+      row.getCell(columns.donGia).value = r.donGia;
+      row.getCell(columns.thanhTien).value = {
+        formula: `${columnLetter(columns.qty)}${rowNum}*${columnLetter(columns.donGia)}${rowNum}`,
         result: r.thanhTien,
       };
     }
@@ -541,7 +653,7 @@ function writePl1Rows(pl1Ws, summaries) {
       (sum, row) => sum + (toNumber(row.thanhTien) || 0),
       0,
     );
-    pl1Ws.getCell(`O${groupRowNum}`).value = {
+    pl1Ws.getCell(`${columnLetter(columns.thanhTien)}${groupRowNum}`).value = {
       formula: s.pl1Rows.length
         ? `SUM(O${itemStartRow}:O${itemEndRow})`
         : "0",
@@ -670,9 +782,23 @@ async function buildCustomerQuoteWorkbook(bundles) {
     pl1GroupRow += summary.pl1Rows.length + 1;
   }
 
+  const allPl1Rows = summaries.flatMap((summary) => summary.pl1Rows || []);
+  const hasPair2 = allPl1Rows.some(
+    (row) => hasText(row.mfr2) || hasText(row.ma2),
+  );
+  const hasPair3 = allPl1Rows.some(
+    (row) => hasText(row.mfr3) || hasText(row.ma3),
+  );
+  const pl1Columns = buildPl1Columns({ hasPair2, hasPair3 });
+  compactPl1Worksheet(pl1Ws, {
+    hasPair2,
+    hasPair3,
+    columns: pl1Columns,
+  });
+
   writeQuoteRows(quoteWs, summaries, 20);
-  writePl2Rows(pl2Ws, summaries);
-  writePl1Rows(pl1Ws, summaries);
+  writePl2Rows(pl2Ws, summaries, pl1Columns);
+  writePl1Rows(pl1Ws, summaries, pl1Columns);
 
   const anchors = await loadCompanyHeaderAnchors();
   if (!anchors.length) applyCompanyInfoFallback(quoteWs);
