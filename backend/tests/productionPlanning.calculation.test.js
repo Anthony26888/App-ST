@@ -424,3 +424,51 @@ describe("Production Planning calculation", () => {
     expect(result.capacity_quantity).toBe(1226.67);
   });
 });
+
+describe("Production Planning calculation - công đoạn Chuẩn bị", () => {
+  const preparationProcess = {
+    id: 2,
+    process_id: 2,
+    process_name: "Chuẩn bị vật tư",
+    department_id: 1,
+    sequence: 2,
+    work_type: "PREPARATION",
+    manual_manpower: null,
+    actual_total_seconds_per_pcs: null,
+    stations: [
+      {
+        id: 20,
+        station_id: 20,
+        station_name: "Chuẩn bị vật tư",
+        sequence: 1,
+        standard_time_seconds: 3600,
+        reference_actual_seconds: 3600,
+      },
+    ],
+  };
+
+  test("không tính vào cycle/capacity nhưng cộng 1 lần vào days_to_complete", () => {
+    const baseline = calculatePlan({ plan: basePlan, departments, processes });
+    const result = calculatePlan({
+      plan: basePlan,
+      departments,
+      processes: [...processes, preparationProcess],
+    });
+
+    expect(result.capacity_quantity).toBe(baseline.capacity_quantity);
+    expect(result.total_required_manpower).toBe(
+      baseline.total_required_manpower
+    );
+    expect(result.bottleneck.station_name).toBe("SMT");
+    expect(result.preparation_seconds_total).toBe(3600);
+    expect(result.days_to_complete).toBe(baseline.days_to_complete + 1);
+
+    const prep = result.processes.find((item) => item.process_id === 2);
+    expect(prep.work_type).toBe("PREPARATION");
+    expect(prep.is_preparation).toBe(1);
+    expect(prep.one_time_seconds).toBe(3600);
+    expect(prep.stations[0].planning_time_seconds).toBe(0);
+    expect(prep.stations[0].one_time_seconds).toBe(3600);
+    expect(prep.stations[0].required_manpower).toBe(0);
+  });
+});

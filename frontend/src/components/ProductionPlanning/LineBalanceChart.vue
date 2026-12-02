@@ -6,6 +6,15 @@
         <div class="text-subtitle-1 font-weight-bold">
           Cân bằng chuyền theo công đoạn và nhân viên
         </div>
+        <v-chip
+          v-if="preparationSecondsTotal > 0"
+          size="small"
+          color="warning"
+          variant="tonal"
+          prepend-icon="mdi-clock-outline"
+        >
+          Tổng chuẩn bị 1 lần: {{ formatDuration(preparationSecondsTotal) }}
+        </v-chip>
 
         <v-spacer />
         <v-switch
@@ -137,7 +146,10 @@
                 >
                   {{ workTypeLabel(group.process.work_type) }}
                 </v-chip>
-                <span class="text-medium-emphasis text-truncate">
+                <span
+                  v-if="!group.isPreparation"
+                  class="text-medium-emphasis text-truncate"
+                >
                   {{ group.process.department_name || 'Chưa gán phòng ban' }} ·
                   CT {{ formatNumber(group.station.planning_time_seconds, 1) }}s
                   · {{ group.peopleCount }}/{{
@@ -146,7 +158,15 @@
                   người
                 </span>
                 <v-chip
-                  v-if="group.station.shortage_manpower > 0"
+                  v-else
+                  size="x-small"
+                  color="warning"
+                  variant="tonal"
+                >
+                  Chuẩn bị 1 lần · {{ formatDuration(group.def) }}
+                </v-chip>
+                <v-chip
+                  v-if="!group.isPreparation && group.station.shortage_manpower > 0"
                   size="x-small"
                   color="error"
                   variant="tonal"
@@ -154,7 +174,7 @@
                   thiếu {{ group.station.shortage_manpower }}
                 </v-chip>
                 <v-chip
-                  v-if="targetQuantity > 0"
+                  v-if="!group.isPreparation && targetQuantity > 0"
                   size="x-small"
                   :color="pcsColor(group)"
                   variant="tonal"
@@ -163,7 +183,7 @@
                     formatNumber(targetQuantity, 0)
                   }}
                 </v-chip>
-                <template v-if="group.hasOvertime">
+                <template v-if="!group.isPreparation && group.hasOvertime">
                   <v-chip size="x-small" color="info" variant="tonal">
                     Tăng ca {{ formatDuration(group.overtimeSeconds) }}
                   </v-chip>
@@ -177,7 +197,7 @@
                     @click.stop="clearOvertime(group)"
                   />
                 </template>
-                <template v-if="group.canApplyOvertime">
+                <template v-if="!group.isPreparation && group.canApplyOvertime">
                   <v-menu
                     :model-value="Boolean(overtimeMenu[group.key])"
                     location="bottom end"
@@ -281,6 +301,7 @@
                         :class="[
                           personClass(group, person),
                           `gb--${person.textSize}`,
+                          group.isPreparation ? 'gb--prep' : '',
                         ]"
                         :style="{
                           left: `${group.leftPercent}%`,
@@ -479,13 +500,26 @@ const groups = computed(() => {
         0,
         Math.floor(toNumber(station.required_manpower))
       );
-      const seconds = Math.max(0, toNumber(station.planning_time_seconds));
+      const isPreparation =
+        String(process.work_type || '').toUpperCase() === 'PREPARATION' ||
+        Number(station.is_preparation) === 1;
+      const seconds = isPreparation
+        ? Math.max(0, toNumber(station.one_time_seconds))
+        : Math.max(0, toNumber(station.planning_time_seconds));
       const isMachine = toNumber(process.use_machine, 0) === 1;
-      const barStaffing = isMachine ? 1 : Math.max(1, allocated || required);
+      const barStaffing = isPreparation
+        ? 1
+        : isMachine
+          ? 1
+          : Math.max(1, allocated || required);
       const stationAllocations =
         allocationByStation.get(Number(station.plan_station_id)) || [];
-      const displayedPeople = stationAllocations.length || allocated;
-      const rows = Math.max(required, allocated, stationAllocations.length, 1);
+      const displayedPeople = isPreparation
+        ? 1
+        : stationAllocations.length || allocated;
+      const rows = isPreparation
+        ? 1
+        : Math.max(required, allocated, stationAllocations.length, 1);
       const def = seconds / barStaffing;
 
       const key = `${process.plan_process_id}_${
@@ -497,11 +531,13 @@ const groups = computed(() => {
         const isGhost = index >= displayedPeople;
         const keepPlaceholder = !allocation && index < allocated;
         const placeholder = nextPersonLabel(counters, process);
-        const label = allocation
-          ? allocation.employee_name || allocation.employee_id
-          : keepPlaceholder
-            ? placeholder
-            : 'Chưa có người';
+        const label = isPreparation
+          ? 'Chuẩn bị 1 lần'
+          : allocation
+            ? allocation.employee_name || allocation.employee_id
+            : keepPlaceholder
+              ? placeholder
+              : 'Chưa có người';
         const personDetail = allocation
           ? [
               allocation.employee_name || '',
@@ -539,17 +575,26 @@ const groups = computed(() => {
         barStaffing,
         start: offset,
         isMachine,
-        peopleCount: allocated,
-        requiredCount: required,
+        isPreparation,
+        peopleCount: isPreparation ? 1 : allocated,
+        requiredCount: isPreparation ? 0 : required,
         people,
-        variant: 'ok',
+        variant: isPreparation ? 'prep' : 'ok',
       });
 
       offset += def;
     }
   }
 
-  return list;
+  const sorted = list.sort(
+    (a, b) => Number(b.isPreparation) - Number(a.isPreparation),
+  );
+  let start = 0;
+  for (const group of sorted) {
+    group.start = start;
+    start += group.def;
+  }
+  return sorted;
 });
 
 function nextPersonLabel(counters, process) {
@@ -694,7 +739,11 @@ const resolvedGroups = computed(() => {
     group.pcsCapacity = toNumber(group.station.actual_capacity_quantity, 0);
     group.pcsTarget = target;
     group.pcsOk = target <= 0 || group.pcsCapacity + 0.5 >= target;
-    group.variant = hasShortage || !group.pcsOk ? 'er' : 'ok';
+    group.variant = group.isPreparation
+      ? 'prep'
+      : hasShortage || !group.pcsOk
+        ? 'er'
+        : 'ok';
 
     const processKey = processKeyOf(group.process);
     const actual = props.actualMetrics?.byProcess?.[processKey] || null;
@@ -756,6 +805,10 @@ const resolvedGroups = computed(() => {
 
 const chartGroups = computed(() => resolvedGroups.value);
 
+const preparationSecondsTotal = computed(() =>
+  Math.max(0, toNumber(props.calculation?.preparation_seconds_total, 0))
+);
+
 async function exportExcel() {
   if (!chartGroups.value.length) return;
   exportLoading.value = true;
@@ -809,6 +862,7 @@ function adjustedDuration(group) {
 }
 
 function personClass(group, person) {
+  if (group.isPreparation) return '';
   if (person.ghost) return 'gb--ghost';
   if (!group.pcsOk) return 'gb--ex';
   return '';
@@ -1179,6 +1233,11 @@ function startActualDrag(event, group) {
   background: rgb(var(--v-theme-error));
 }
 
+.gb--prep {
+  background: rgb(var(--v-theme-warning));
+  color: rgb(var(--v-theme-on-warning));
+}
+
 .gb--ghost {
   background: transparent;
   border: 2px dashed rgb(var(--v-theme-error));
@@ -1255,6 +1314,11 @@ function startActualDrag(event, group) {
 
 .shr--er {
   border-left-color: rgb(var(--v-theme-error));
+}
+
+.shr--prep {
+  border-left-color: rgb(var(--v-theme-warning));
+  background: rgba(var(--v-theme-warning), 0.1);
 }
 
 .shr b {

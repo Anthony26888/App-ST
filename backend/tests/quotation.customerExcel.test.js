@@ -95,6 +95,12 @@ function expectTitle(ws, lastColumn) {
   expect(ws.model.merges).toContain(`A1:${lastColumn}1`);
 }
 
+function expectGroupTotal(ws, address, formula, result = 2000) {
+  const value = ws.getCell(address).value;
+  expect(value.formula).toBe(formula);
+  expect(value.result).toBe(result);
+}
+
 afterAll(async () => {
   await new Promise((resolve) => db.close(resolve));
 });
@@ -115,6 +121,7 @@ describe("customer quote excel - sheet PL1", () => {
     expect(data.getCell(6).value).toBe(2);
     expect(data.getCell(10).value).toBe(1000);
     expect(data.getCell(11).value.formula).toBe("F4*J4");
+    expectGroupTotal(pl1, "K3", "SUM(K4:K4)");
     expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!K3");
   });
 
@@ -135,6 +142,7 @@ describe("customer quote excel - sheet PL1", () => {
     expect(data.getCell(7).value).toBe("MPN-2");
     expect(data.getCell(8).value).toBe(2);
     expect(data.getCell(13).value.formula).toBe("H4*L4");
+    expectGroupTotal(pl1, "M3", "SUM(M4:M4)");
     expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!M3");
   });
 
@@ -155,6 +163,7 @@ describe("customer quote excel - sheet PL1", () => {
     expect(data.getCell(7).value).toBe("MPN-3");
     expect(data.getCell(8).value).toBe(2);
     expect(data.getCell(13).value.formula).toBe("H4*L4");
+    expectGroupTotal(pl1, "M3", "SUM(M4:M4)");
     expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!M3");
   });
 
@@ -178,6 +187,7 @@ describe("customer quote excel - sheet PL1", () => {
     expect(data.getCell(6).value).toBe("MFR-2");
     expect(data.getCell(8).value).toBe("MFR-3");
     expect(data.getCell(15).value.formula).toBe("J4*N4");
+    expectGroupTotal(pl1, "O3", "SUM(O4:O4)");
     expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!O3");
   });
 });

@@ -190,6 +190,7 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
   let totalRequired = 0;
   let totalAllocated = 0;
   let totalOvertime = 0;
+  let preparationSecondsTotal = 0;
   let planCapacity = Infinity;
   let bottleneck = null;
   let upstreamCapacity = Infinity;
@@ -206,6 +207,8 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
       : toPositiveNumber(process.manual_manpower, 0);
     const manualManpower = toPositiveNumber(process.manual_manpower, 0);
     const useMachine = Number(process.use_machine) === 1;
+    const isPreparation =
+      String(process.work_type || "").toUpperCase() === "PREPARATION";
     const overtimeSeconds = Math.max(0, toNumber(process.overtime_seconds, 0));
     const processAvailable = netAvailable + overtimeSeconds;
 
@@ -228,6 +231,9 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
       (sum, item) => sum + Math.max(0, item.reference),
       0,
     );
+    const oneTimeSeconds = isPreparation ? totalSeconds : 0;
+    const cycleSeconds = isPreparation ? 0 : totalSeconds;
+    preparationSecondsTotal += oneTimeSeconds;
 
     const baseStation =
       processStations[0] || computedStationTimes[0]?.station || {};
@@ -245,15 +251,15 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
     // Công đoạn thủ công: số người cần để đạt target trong ngày.
     // Công đoạn máy: cố định 1 nhân viên, số máy lấy theo parallel_capacity.
     const required = useMachine
-      ? totalSeconds > 0
+      ? cycleSeconds > 0
         ? 1
         : 0
       : target > 0 &&
-          totalSeconds > 0 &&
+          cycleSeconds > 0 &&
           processAvailable > 0 &&
           efficiency > 0
         ? Math.ceil(
-            (totalSeconds * target) /
+            (cycleSeconds * target) /
               (processAvailable * parallel * efficiency) -
               1e-9,
           )
@@ -273,14 +279,14 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
       : Math.max(required, allocated || 0);
     const capacityFactor = useMachine ? 1 : efficiency;
     const capacity =
-      totalSeconds > 0 && staffingForCapacity > 0
+      cycleSeconds > 0 && staffingForCapacity > 0
         ? (staffingForCapacity * parallel * processAvailable * capacityFactor) /
-          totalSeconds
+          cycleSeconds
         : 0;
     const actualCapacity =
-      totalSeconds > 0 && allocated > 0
+      cycleSeconds > 0 && allocated > 0
         ? (allocated * parallel * processAvailable * capacityFactor) /
-          totalSeconds
+          cycleSeconds
         : 0;
 
     const shortage = Math.max(0, required - (allocated || 0));
@@ -288,13 +294,16 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
     const ownActualCapacity = actualCapacity;
     // Mỗi công đoạn nằm trên cùng một dây chuyền: năng lực hiệu lực không được
     // vượt công đoạn trước nó theo sequence.
-    const processCapacity = Math.min(ownCapacity, upstreamCapacity);
-    const processActualCapacity = Math.min(
-      ownActualCapacity,
-      upstreamActualCapacity,
-    );
-    upstreamCapacity = processCapacity;
-    upstreamActualCapacity = processActualCapacity;
+    const processCapacity = isPreparation
+      ? upstreamCapacity
+      : Math.min(ownCapacity, upstreamCapacity);
+    const processActualCapacity = isPreparation
+      ? upstreamActualCapacity
+      : Math.min(ownActualCapacity, upstreamActualCapacity);
+    if (!isPreparation) {
+      upstreamCapacity = processCapacity;
+      upstreamActualCapacity = processActualCapacity;
+    }
     const stationStatus = statusFromCapacity(processCapacity, target);
 
     const stationResult = {
@@ -307,10 +316,12 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
       sequence: process.sequence ?? baseStation.sequence ?? 1,
       standard_time_seconds: round2(totalStandard),
       reference_actual_seconds: round2(totalReference),
-      planning_time_seconds: round2(totalSeconds),
+      planning_time_seconds: round2(cycleSeconds),
+      one_time_seconds: round2(oneTimeSeconds),
+      is_preparation: isPreparation ? 1 : 0,
       available_seconds: round2(processAvailable),
       overtime_seconds: round2(overtimeSeconds),
-      weight_percent: totalSeconds > 0 ? 100 : 0,
+      weight_percent: cycleSeconds > 0 ? 100 : 0,
       required_manpower: required,
       allocated_manpower: allocated || 0,
       shortage_manpower: shortage,
@@ -320,7 +331,7 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
       own_actual_capacity_quantity: round2(ownActualCapacity),
       cycle_per_person_seconds:
         staffingForCapacity > 0
-          ? round2(totalSeconds / staffingForCapacity)
+          ? round2(cycleSeconds / staffingForCapacity)
           : 0,
       status: stationStatus,
       is_bottleneck: false,
@@ -340,7 +351,7 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
     totalRequired += processRequired;
     totalAllocated += processAllocated;
     totalOvertime += overtimeSeconds;
-    if (processCapacity < planCapacity) {
+    if (!isPreparation && processCapacity < planCapacity) {
       planCapacity = processCapacity;
       bottleneck = {
         process_name: process.process_name || process.name || "",
@@ -367,6 +378,8 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
       manual_manpower: manualManpower,
       use_machine: useMachine ? 1 : 0,
       work_type: process.work_type || (useMachine ? "MACHINE" : "MANUAL"),
+      is_preparation: isPreparation ? 1 : 0,
+      one_time_seconds: round2(oneTimeSeconds),
       available_seconds: round2(processAvailable),
       overtime_seconds: round2(overtimeSeconds),
       actual_total_seconds_per_pcs: round2(
@@ -385,6 +398,7 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
         process_name: process.process_name,
       })),
     )
+    .filter((station) => !station.is_preparation)
     .reduce(
       (best, station) =>
         !best || station.capacity_quantity < best.capacity_quantity
@@ -410,10 +424,19 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
     0,
     Math.min(target || 0, planCapacity || 0),
   );
-  const daysToComplete =
+  const productionDays =
     orderQuantity > 0 && dailyOutput > 0
       ? Math.ceil(orderQuantity / dailyOutput)
       : 0;
+  const preparationAvailableSeconds = Math.max(
+    1,
+    netAvailable * (efficiency > 0 ? efficiency : 1),
+  );
+  const preparationDays =
+    preparationSecondsTotal > 0
+      ? Math.ceil(preparationSecondsTotal / preparationAvailableSeconds)
+      : 0;
+  const daysToComplete = productionDays + preparationDays;
 
   return {
     net_available_seconds: round2(netAvailable),
@@ -427,6 +450,7 @@ function calculatePlan({ plan, departments = [], processes = [] }) {
     total_allocated_manpower: totalAllocated,
     total_overtime_seconds: round2(totalOvertime),
     shortage_manpower: Math.max(0, totalRequired - totalAllocated),
+    preparation_seconds_total: round2(preparationSecondsTotal),
     days_to_complete: daysToComplete,
     bottleneck,
     processes: processResults,

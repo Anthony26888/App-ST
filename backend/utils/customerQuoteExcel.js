@@ -653,9 +653,10 @@ function writePl1Rows(pl1Ws, summaries, columns = buildPl1Columns()) {
       (sum, row) => sum + (toNumber(row.thanhTien) || 0),
       0,
     );
-    pl1Ws.getCell(`${columnLetter(columns.thanhTien)}${groupRowNum}`).value = {
+    const totalColumn = columnLetter(columns.thanhTien);
+    pl1Ws.getCell(`${totalColumn}${groupRowNum}`).value = {
       formula: s.pl1Rows.length
-        ? `SUM(O${itemStartRow}:O${itemEndRow})`
+        ? `SUM(${totalColumn}${itemStartRow}:${totalColumn}${itemEndRow})`
         : "0",
       result: groupTotal,
     };
