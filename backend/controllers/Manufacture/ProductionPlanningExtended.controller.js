@@ -491,6 +491,25 @@ module.exports = (io) => ({
         return res.status(400).json({ error: "Trạm không thuộc kế hoạch này" });
       }
 
+      const process = await get(
+        `SELECT pp.layer_scope
+         FROM production_plan_stations ps
+         JOIN production_plan_processes pp ON pp.id = ps.plan_process_id
+         WHERE ps.id = ? AND ps.plan_id = ?`,
+        [planStationId, planId],
+      );
+      const isBoth = String(process?.layer_scope || "").toUpperCase() === "BOTH";
+      const topSeconds = isBoth
+        ? Math.max(0, toNumber(body.top_processing_seconds, 0))
+        : 0;
+      const bottomSeconds = isBoth
+        ? Math.max(0, toNumber(body.bottom_processing_seconds, 0))
+        : 0;
+      const processingSeconds =
+        topSeconds > 0 || bottomSeconds > 0
+          ? topSeconds + bottomSeconds
+          : Math.max(0, toNumber(body.processing_seconds, 0));
+
       const quantity = Math.max(
         0,
         Math.trunc(toNumber(body.quantity_completed, 0)),
@@ -503,9 +522,10 @@ module.exports = (io) => ({
       const created = await run(
         `INSERT INTO production_actuals
          (plan_id, plan_station_id, employee_id, machine_id, measurement_mode,
-          quantity_completed, processing_seconds, setup_seconds, downtime_seconds,
+          quantity_completed, processing_seconds, top_processing_seconds,
+          bottom_processing_seconds, setup_seconds, downtime_seconds,
           defect_quantity, recorded_at, recorded_by, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           planId,
           planStationId,
@@ -515,7 +535,9 @@ module.exports = (io) => ({
             ? "BATCH"
             : "PER_PCS",
           quantity,
-          Math.max(0, toNumber(body.processing_seconds, 0)),
+          processingSeconds,
+          topSeconds,
+          bottomSeconds,
           Math.max(0, toNumber(body.setup_seconds, 0)),
           Math.max(0, toNumber(body.downtime_seconds, 0)),
           Math.max(0, Math.trunc(toNumber(body.defect_quantity, 0))),

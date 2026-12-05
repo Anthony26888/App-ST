@@ -1,12 +1,12 @@
 <template>
-  <v-card variant="flat" border class="rounded-xl">
+  <v-card variant="flat" border class="rounded-xl lb-chart">
     <v-card-text class="pa-4">
       <div class="d-flex flex-wrap align-center ga-2 mb-3">
         <v-icon color="primary" icon="mdi-chart-timeline-variant-shimmer" />
-        <div class="text-subtitle-1 font-weight-bold">
-          Cân bằng chuyền theo công đoạn và nhân viên
-        </div>
-        <v-chip
+          <div class="text-subtitle-1 font-weight-bold">
+            Cân bằng chuyền theo công đoạn và nhân viên
+          </div>
+          <v-chip
           v-if="preparationSecondsTotal > 0"
           size="small"
           color="warning"
@@ -102,7 +102,7 @@
               "
               :color="
                 hasActualAnalysis && actualAnalysisWarningCount > 0
-                  ? '#D500F9'
+                  ? 'error'
                   : 'medium-emphasis'
               "
             />
@@ -146,15 +146,33 @@
                 >
                   {{ workTypeLabel(group.process.work_type) }}
                 </v-chip>
+                <v-chip
+                  v-if="group.layerBadge"
+                  size="x-small"
+                  :color="group.layerBadgeColor"
+                  variant="tonal"
+                >
+                  {{ group.layerBadge }}
+                </v-chip>
+                <v-chip
+                  v-if="showActualBars && group.actualIsBoth"
+                  size="x-small"
+                  color="deep-purple"
+                  variant="tonal"
+                >
+                  Thực tế · TOP
+                  {{ formatNumber(group.actualTopSeconds, 1) }}s · BOTTOM
+                  {{ formatNumber(group.actualBottomSeconds, 1) }}s
+                </v-chip>
                 <span
                   v-if="!group.isPreparation"
                   class="text-medium-emphasis text-truncate"
                 >
                   {{ group.process.department_name || 'Chưa gán phòng ban' }} ·
                   CT {{ formatNumber(group.station.planning_time_seconds, 1) }}s
-                  · {{ group.peopleCount }}/{{
+                  · {{ group.peopleCount }}/{
                     group.station.required_manpower
-                  }}
+                  }
                   người
                 </span>
                 <v-chip
@@ -302,6 +320,7 @@
                           personClass(group, person),
                           `gb--${person.textSize}`,
                           group.isPreparation ? 'gb--prep' : '',
+                          group.isBoth ? 'gb--both' : '',
                         ]"
                         :style="{
                           left: `${group.leftPercent}%`,
@@ -316,7 +335,20 @@
                           })
                         "
                       >
-                        <span class="gb-text">
+                        <template v-if="group.isBoth">
+                          <span
+                            class="gb-seg gb-seg--top"
+                            :style="{ flexBasis: `${group.topPercent}%` }"
+                          >
+                            <span class="gb-seg-text">TOP {{ person.topText }}</span>
+                          </span>
+                          <span class="gb-seg gb-seg--bottom">
+                            <span class="gb-seg-text"
+                              >BOTTOM {{ person.bottomText }}</span
+                            >
+                          </span>
+                        </template>
+                        <span v-else class="gb-text">
                           {{ person.labelText }}
                         </span>
                         <i
@@ -344,6 +376,7 @@
                         :class="[
                           `gb--${group.actualTextSize}`,
                           { 'gb--actual-warning': group.actualWarning },
+                          group.actualIsBoth ? 'gb--actual-both' : '',
                         ]"
                         :style="{
                           left: `${group.leftPercent}%`,
@@ -362,7 +395,22 @@
                         >
                           !
                         </span>
-                        <span class="gb-text">
+                        <template v-if="group.actualIsBoth">
+                          <span
+                            class="gb-seg gb-seg--top"
+                            :style="{ flexBasis: `${group.actualTopPercent}%` }"
+                          >
+                            <span class="gb-seg-text"
+                              >TOP {{ group.actualTopLabel }}</span
+                            >
+                          </span>
+                          <span class="gb-seg gb-seg--bottom">
+                            <span class="gb-seg-text"
+                              >BOTTOM {{ group.actualBottomLabel }}</span
+                            >
+                          </span>
+                        </template>
+                        <span v-else class="gb-text">
                           {{ group.actualLabelText }}
                         </span>
                         <i
@@ -390,6 +438,10 @@
           Thời gian làm việc của 1 nhân viên tại 1 công đoạn
         </span>
         <span class="d-flex align-center ga-1">
+          <span class="legend-dot legend-dot--top"></span>
+          Định mức 2 mặt · TOP (đậm) / BOTTOM (nhạt)
+        </span>
+        <span class="d-flex align-center ga-1">
           <span class="legend-dot legend-dot--error"></span>
           Chưa đạt PCS/target (cần thêm người hoặc tăng ca)
         </span>
@@ -400,6 +452,10 @@
         <span v-if="showActualBars" class="d-flex align-center ga-1">
           <span class="legend-dot legend-dot--actual"></span>
           Thời gian thực tế (s/pcs) · dấu ! = chưa đạt target
+        </span>
+        <span v-if="showActualBars" class="d-flex align-center ga-1">
+          <span class="legend-dot legend-dot--actual-split"></span>
+          Thực tế 2 mặt · TOP (đậm) / BOTTOM (nhạt)
         </span>
       </div>
     </v-card-text>
@@ -714,6 +770,38 @@ const resolvedGroups = computed(() => {
   for (const group of list) {
     group.start = cursor;
 
+    const layerTimes = group.process?.layer_times || null;
+    const scope = String(
+      layerTimes?.scope || group.process?.layer_scope || 'SINGLE'
+    ).toUpperCase();
+    const topSeconds = toNumber(layerTimes?.top_seconds, 0);
+    const bottomSeconds = toNumber(layerTimes?.bottom_seconds, 0);
+    const layerTotal = toNumber(
+      layerTimes?.total_seconds,
+      toNumber(group.station.planning_time_seconds, 0)
+    );
+    group.isBoth =
+      !group.isPreparation && scope === 'BOTH' && topSeconds + bottomSeconds > 0;
+    group.topPercent = group.isBoth
+      ? (topSeconds / (topSeconds + bottomSeconds)) * 100
+      : 100;
+    if (group.isPreparation) {
+      group.layerBadge = '';
+      group.layerBadgeColor = 'grey';
+    } else if (scope === 'BOTH' && layerTimes) {
+      group.layerBadge = `2 mặt · TOP ${formatNumber(topSeconds, 0)}s · BOTTOM ${formatNumber(bottomSeconds, 0)}s`;
+      group.layerBadgeColor = 'info';
+    } else if (scope === 'TOP' || scope === 'BOTTOM') {
+      group.layerBadge = `${scope} ${formatNumber(layerTotal, 0)}s`;
+      group.layerBadgeColor = scope === 'TOP' ? 'primary' : 'secondary';
+    } else if (scope === 'SINGLE') {
+      group.layerBadge = `Toàn board ${formatNumber(layerTotal, 0)}s`;
+      group.layerBadgeColor = 'grey';
+    } else {
+      group.layerBadge = '';
+      group.layerBadgeColor = 'grey';
+    }
+
     const duration = adjustedDuration(group);
     group.people.forEach((person) => {
       person.duration = duration;
@@ -723,6 +811,14 @@ const resolvedGroups = computed(() => {
       );
       person.textSize = personSizeClass(person.percent);
       person.labelText = `${Math.round(duration)}s`;
+      if (group.isBoth) {
+        const topPart = duration * (group.topPercent / 100);
+        person.topText = `${Math.round(topPart)}s`;
+        person.bottomText = `${Math.round(duration - topPart)}s`;
+      } else {
+        person.topText = '';
+        person.bottomText = '';
+      }
     });
 
     const span = group.people.length
@@ -748,8 +844,19 @@ const resolvedGroups = computed(() => {
     const processKey = processKeyOf(group.process);
     const actual = props.actualMetrics?.byProcess?.[processKey] || null;
     group.actualSeconds = toNumber(actual?.actual_seconds, 0);
+    group.actualTopSeconds = toNumber(actual?.actual_top_seconds, 0);
+    group.actualBottomSeconds = toNumber(actual?.actual_bottom_seconds, 0);
     group.actualGoodQuantity = toNumber(actual?.good_quantity, 0);
     group.hasActual = Boolean(actual?.hasActual) && group.actualSeconds > 0;
+    group.actualIsBoth =
+      scope === 'BOTH' &&
+      group.hasActual &&
+      group.actualTopSeconds + group.actualBottomSeconds > 0;
+    group.actualTopPercent = group.actualIsBoth
+      ? (group.actualTopSeconds /
+          (group.actualTopSeconds + group.actualBottomSeconds)) *
+        100
+      : 100;
 
     const actualOverride = actualAdjustments.value[group.key];
     const actualSeconds =
@@ -763,6 +870,14 @@ const resolvedGroups = computed(() => {
     );
     group.actualTextSize = personSizeClass(group.actualPercent);
     group.actualLabelText = `${Math.round(actualSeconds)}s`;
+    if (group.actualIsBoth) {
+      const topPart = actualSeconds * (group.actualTopPercent / 100);
+      group.actualTopLabel = `${Math.round(topPart)}s`;
+      group.actualBottomLabel = `${Math.round(actualSeconds - topPart)}s`;
+    } else {
+      group.actualTopLabel = '';
+      group.actualBottomLabel = '';
+    }
     group.actualWarning = actual?.meets_target === false;
     group.actualWarningMessage = group.actualWarning
       ? buildActualWarningMessage(actual)
@@ -884,13 +999,19 @@ function personTooltip(group, person) {
   }
   const parts = [
     person.label,
-    `${formatNumber(person.duration, 1)}s`,
+    `Tổng ${formatNumber(person.duration, 1)}s`,
     `cần ${group.station.required_manpower} người`,
     `PCS ${formatNumber(group.pcsCapacity, 0)}/${formatNumber(
       group.pcsTarget,
       0
     )}`,
   ];
+  const layerTimes = group.process?.layer_times;
+  if (group.isBoth && layerTimes) {
+    parts.push(
+      `TOP ${formatNumber(layerTimes.top_seconds, 0)}s · BOTTOM ${formatNumber(layerTimes.bottom_seconds, 0)}s`
+    );
+  }
   return parts.join(' · ');
 }
 
@@ -920,7 +1041,17 @@ function openActualWarning() {
 function actualTooltip(group) {
   const actual =
     props.actualMetrics?.byProcess?.[processKeyOf(group.process)] || null;
-  const parts = [`Thực tế ${formatNumber(group.actualProcessSeconds, 1)}s/pcs`];
+  const parts = [
+    `Thực tế · Tổng ${formatNumber(group.actualProcessSeconds, 1)}s/pcs`,
+  ];
+  if (group.actualIsBoth) {
+    parts.push(
+      `TOP ${formatNumber(group.actualTopSeconds, 1)}s · BOTTOM ${formatNumber(
+        group.actualBottomSeconds,
+        1
+      )}s`
+    );
+  }
   if (actual?.current_staff != null) {
     parts.push(`${actual.current_staff} người hiện tại`);
   }
@@ -1099,6 +1230,24 @@ function startActualDrag(event, group) {
   overflow: hidden;
 }
 
+/* Bảng màu thống nhất cho toàn bộ line balance chart */
+.lb-chart {
+  --lb-primary: #2563eb;
+  --lb-top: #1d4ed8;
+  --lb-bottom: #60a5fa;
+  --lb-bottom-ink: #0f172a;
+  --lb-actual: #7c3aed;
+  --lb-actual-top: #6d28d9;
+  --lb-actual-bottom: #a78bfa;
+  --lb-actual-bottom-ink: #0f172a;
+  --lb-error: #dc2626;
+  --lb-error-top: #b91c1c;
+  --lb-error-bottom: #f87171;
+  --lb-warning: #d97706;
+  --lb-success: #059669;
+  --lb-muted: #64748b;
+}
+
 .gantt-scroll {
   overflow-x: hidden;
   padding: 10px 12px 12px;
@@ -1127,7 +1276,7 @@ function startActualDrag(event, group) {
 }
 
 .person-label--actual {
-  color: #d500f9;
+  color: var(--lb-actual);
   font-weight: 700;
 }
 
@@ -1174,7 +1323,7 @@ function startActualDrag(event, group) {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(var(--v-theme-primary), 0.14);
+  background: rgba(37, 99, 235, 0.14);
   border-radius: 4px;
 }
 
@@ -1184,7 +1333,7 @@ function startActualDrag(event, group) {
   top: 3px;
   height: 20px;
   border-radius: 5px;
-  background: rgb(var(--v-theme-primary));
+  background: var(--lb-primary);
   color: #fff;
   font-size: 0.78rem;
   line-height: 20px;
@@ -1199,7 +1348,7 @@ function startActualDrag(event, group) {
 /* Thanh thời gian của nhân viên: nhấn để chọn nhân sự */
 .gb:not(.gb--actual):hover {
   filter: brightness(1.06);
-  box-shadow: 0 0 0 2px rgba(var(--v-theme-primary), 0.35);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35);
 }
 
 .gb-text {
@@ -1229,28 +1378,113 @@ function startActualDrag(event, group) {
   padding: 0 7px 0 1px;
 }
 
+/* ===== Thanh tách TOP/BOTTOM: 2 đoạn flex, mỗi đoạn nền riêng ===== */
+.gb--both,
+.gb--actual-both {
+  display: flex;
+  padding: 0;
+  background: transparent;
+}
+
+.gb-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 20px;
+  padding: 0 3px;
+  pointer-events: none;
+}
+
+.gb-seg--top {
+  flex: 0 0 auto;
+}
+
+.gb-seg--bottom {
+  flex: 1 1 0;
+  padding-right: 9px;
+}
+
+.gb-seg-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+/* Định mức: họ xanh dương, TOP đậm - BOTTOM nhạt */
+.gb--both .gb-seg--top {
+  background: var(--lb-top);
+}
+
+.gb--both .gb-seg--bottom {
+  background: var(--lb-bottom);
+  color: var(--lb-bottom-ink);
+}
+
+/* Định mức lỗi: họ đỏ, vẫn tách mặt */
+.gb--both.gb--ex .gb-seg--top {
+  background: var(--lb-error-top);
+}
+
+.gb--both.gb--ex .gb-seg--bottom {
+  background: var(--lb-error-bottom);
+  color: var(--lb-bottom-ink);
+}
+
 .gb--ex {
-  background: rgb(var(--v-theme-error));
+  background: var(--lb-error);
 }
 
 .gb--prep {
-  background: rgb(var(--v-theme-warning));
-  color: rgb(var(--v-theme-on-warning));
+  background: var(--lb-warning);
+  color: #1f1300;
 }
 
 .gb--ghost {
   background: transparent;
-  border: 2px dashed rgb(var(--v-theme-error));
-  color: rgb(var(--v-theme-error));
+  border: 2px dashed var(--lb-error);
+  color: var(--lb-error);
   line-height: 18px;
   cursor: default;
 }
 
+/* Thực tế: họ tím, TOP đậm - BOTTOM nhạt */
 .gb--actual {
-  background: #d500f9;
+  background: var(--lb-actual);
   box-shadow:
-    0 0 0 1px rgba(213, 0, 249, 0.35),
-    0 0 10px rgba(213, 0, 249, 0.45);
+    0 0 0 1px rgba(124, 58, 237, 0.35),
+    0 0 10px rgba(124, 58, 237, 0.45);
+}
+
+.gb--actual-both {
+  background: transparent;
+}
+
+.gb--actual-both .gb-seg--top {
+  background: var(--lb-actual-top);
+}
+
+.gb--actual-both .gb-seg--bottom {
+  background: var(--lb-actual-bottom);
+  color: var(--lb-actual-bottom-ink);
+}
+
+.gb--actual-both.gb--actual-warning .gb-seg--top {
+  background: var(--lb-error-top);
+}
+
+.gb--actual-both.gb--actual-warning .gb-seg--bottom {
+  background: var(--lb-error-bottom);
+  color: var(--lb-bottom-ink);
+}
+
+.gb--actual-both.gb--actual-warning {
+  box-shadow:
+    0 0 0 1px rgba(220, 38, 38, 0.6),
+    0 0 10px rgba(220, 38, 38, 0.5);
 }
 
 .gb--actual .hd {
@@ -1259,6 +1493,16 @@ function startActualDrag(event, group) {
 
 .gb--actual-warning .gb-text {
   padding-left: 14px;
+}
+
+.gb--actual-warning.gb--actual-both .gb-seg--top {
+  padding-left: 18px;
+}
+
+/* Ghost: giữ viền nét đứt, không tô nền cho các đoạn */
+.gb--ghost .gb-seg {
+  background: transparent;
+  color: var(--lb-error);
 }
 
 .actual-warning {
@@ -1273,12 +1517,12 @@ function startActualDrag(event, group) {
   height: 14px;
   border-radius: 50%;
   background: #fff;
-  color: #c400e6;
+  color: var(--lb-error);
   font-size: 0.62rem;
   font-weight: 900;
   line-height: 1;
   cursor: pointer;
-  box-shadow: 0 0 0 1px rgba(213, 0, 249, 0.5);
+  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.5);
 }
 
 /* Handle kéo mép phải: mỏng lại, nằm trong padding phải đã dành riêng */
@@ -1305,7 +1549,7 @@ function startActualDrag(event, group) {
   gap: 8px;
   margin-top: 10px;
   padding: 4px 8px;
-  border-left: 4px solid rgb(var(--v-theme-success));
+  border-left: 4px solid var(--lb-success);
   border-radius: 0 6px 6px 0;
   background: rgba(var(--v-theme-on-surface), 0.03);
   font-size: 0.75rem;
@@ -1313,12 +1557,12 @@ function startActualDrag(event, group) {
 }
 
 .shr--er {
-  border-left-color: rgb(var(--v-theme-error));
+  border-left-color: var(--lb-error);
 }
 
 .shr--prep {
-  border-left-color: rgb(var(--v-theme-warning));
-  background: rgba(var(--v-theme-warning), 0.1);
+  border-left-color: var(--lb-warning);
+  background: rgba(217, 119, 6, 0.1);
 }
 
 .shr b {
@@ -1335,7 +1579,7 @@ function startActualDrag(event, group) {
 }
 
 .person-label--ghost {
-  color: rgb(var(--v-theme-error));
+  color: var(--lb-error);
 }
 
 /* Legend */
@@ -1347,18 +1591,30 @@ function startActualDrag(event, group) {
 }
 
 .legend-dot--primary {
-  background: rgb(var(--v-theme-primary));
+  background: var(--lb-primary);
+}
+
+.legend-dot--top {
+  background: linear-gradient(to right, var(--lb-top) 50%, var(--lb-bottom) 50%);
 }
 
 .legend-dot--error {
-  background: rgb(var(--v-theme-error));
+  background: var(--lb-error);
 }
 
 .legend-dot--warning {
-  background: rgb(var(--v-theme-warning));
+  background: var(--lb-warning);
 }
 
 .legend-dot--actual {
-  background: #d500f9;
+  background: var(--lb-actual);
+}
+
+.legend-dot--actual-split {
+  background: linear-gradient(
+    to right,
+    var(--lb-actual-top) 50%,
+    var(--lb-actual-bottom) 50%
+  );
 }
 </style>

@@ -176,7 +176,7 @@ const THROUGHPUT_TIME_UNITS = {
   MINUTE: 60,
   SECOND: 1,
 };
-const THROUGHPUT_QUANTITY_TYPES = new Set(["COMPONENT", "PAD"]);
+const THROUGHPUT_QUANTITY_TYPES = new Set(["COMPONENT", "PAD", "BOARD"]);
 const JOB_WORK_TYPES = new Set(["MANUAL", "MACHINE", "PREPARATION"]);
 
 function validateWorkType(value) {
@@ -190,6 +190,21 @@ function validateWorkType(value) {
 function normalizeWorkType(value, fallback = "MANUAL") {
   const workType = text(value).toUpperCase();
   return JOB_WORK_TYPES.has(workType) ? workType : fallback;
+}
+
+const JOB_LAYER_SCOPES = new Set(["SINGLE", "TOP", "BOTTOM", "BOTH"]);
+
+function validateLayerScope(value) {
+  if (value === undefined || value === null || value === "") return null;
+  if (!JOB_LAYER_SCOPES.has(text(value).toUpperCase())) {
+    return "Phạm vi lớp chỉ nhận Một mặt/Toàn board, TOP, BOTTOM, Cả hai mặt";
+  }
+  return null;
+}
+
+function normalizeLayerScope(value, fallback = "SINGLE") {
+  const scope = text(value).toUpperCase();
+  return JOB_LAYER_SCOPES.has(scope) ? scope : fallback;
 }
 
 function validateThroughputFields(body) {
@@ -248,23 +263,108 @@ async function findJobItemByName(name) {
   );
 }
 
-async function resolveThroughputSeconds(jobName, componentCount, padCount) {
-  const job = await findJobItemByName(jobName);
-  if (!job) return null;
+function normalizeProcessTemplateItems(items = []) {
+  return (Array.isArray(items) ? items : [])
+    .map((item, index) => ({
+      jobItemId: toIntOrNull(item?.job_item_id ?? item?.job_id),
+      sequence: index + 1,
+    }))
+    .filter((item) => item.jobItemId);
+}
+
+async function validateProcessTemplateItems(items) {
+  for (const item of items) {
+    const job = await get(
+      `SELECT id FROM production_job_items WHERE id = ?`,
+      [item.jobItemId],
+    );
+    if (!job) return "Nghiệp vụ trong quy trình chuẩn không tồn tại";
+  }
+  return null;
+}
+
+async function loadProcessTemplate(id) {
+  const template = await get(
+    `SELECT * FROM production_process_templates WHERE id = ?`,
+    [id],
+  );
+  if (!template) return null;
+  const items = await all(
+    `SELECT pti.*,
+            j.code AS job_code,
+            j.name AS job_name,
+            j.department_id AS job_department_id,
+            j.work_type AS job_work_type,
+            j.time_unit AS job_time_unit,
+            j.quantity_type AS job_quantity_type,
+            j.quantity_per_unit AS job_quantity_per_unit,
+            d.name AS department_name
+     FROM production_process_template_items pti
+     JOIN production_job_items j ON j.id = pti.job_item_id
+     LEFT JOIN production_departments d ON d.id = j.department_id
+     WHERE pti.template_id = ?
+     ORDER BY pti.sequence ASC, pti.id ASC`,
+    [id],
+  );
+  return { ...template, items };
+}
+
+function computeThroughputFromCount(job, count) {
   const secondsPerUnit = THROUGHPUT_TIME_UNITS[text(job.time_unit).toUpperCase()];
   const quantityPerUnit = toPositiveOrNull(job.quantity_per_unit);
-  const quantityType = text(job.quantity_type).toUpperCase();
   if (!secondsPerUnit || !quantityPerUnit) return null;
+  const quantityType = text(job.quantity_type).toUpperCase();
+  let value = 0;
+  if (quantityType === "COMPONENT" || quantityType === "PAD") {
+    value = toPositiveOrNull(count);
+  } else if (quantityType === "BOARD") {
+    value = 1;
+  } else {
+    return null;
+  }
+  if (!value) return null;
+  return Math.max(1, Math.round((value / quantityPerUnit) * secondsPerUnit));
+}
 
-  const count =
-    quantityType === "COMPONENT"
-      ? toPositiveOrNull(componentCount)
-      : quantityType === "PAD"
-        ? toPositiveOrNull(padCount)
-        : null;
+async function resolveThroughputSeconds(jobName, counts = {}, scopeOverride) {
+  const job = await findJobItemByName(jobName);
+  if (!job) return null;
+  const quantityType = text(job.quantity_type).toUpperCase();
+  const scope = normalizeLayerScope(scopeOverride || job.layer_scope, "SINGLE");
+
+  const legacyComponent = toPositiveOrNull(counts.component_count);
+  const legacyPad = toPositiveOrNull(counts.pad_count);
+  const topComponent = toPositiveOrNull(
+    counts.top_component_count ?? counts.component_count,
+  );
+  const bottomComponent = toPositiveOrNull(
+    counts.bottom_component_count ?? counts.component_count,
+  );
+  const topPad = toPositiveOrNull(counts.top_pad_count ?? counts.pad_count);
+  const bottomPad = toPositiveOrNull(
+    counts.bottom_pad_count ?? counts.pad_count,
+  );
+
+  const topCount =
+    quantityType === "PAD" ? topPad : topComponent;
+  const bottomCount =
+    quantityType === "PAD" ? bottomPad : bottomComponent;
+
+  let count = 0;
+  if (quantityType === "BOARD") {
+    count = 1;
+  } else if (scope === "BOTH") {
+    count = topCount + bottomCount;
+  } else if (scope === "TOP") {
+    count = topCount;
+  } else if (scope === "BOTTOM") {
+    count = bottomCount;
+  } else {
+    count = quantityType === "PAD" ? legacyPad : legacyComponent;
+  }
   if (!count) return null;
 
-  return Math.max(1, Math.round((count / quantityPerUnit) * secondsPerUnit));
+  return computeThroughputFromCount(job, count);
 }
 
 function scaleStationsToTotal(stations, totalSeconds) {
@@ -934,8 +1034,24 @@ async function insertPlanProcesses(
   planId,
   processList,
   targetQuantity,
-  { effectiveTakt = 0, componentCount = 0, padCount = 0 } = {},
+  {
+    effectiveTakt = 0,
+    componentCount = 0,
+    padCount = 0,
+    topComponentCount = 0,
+    bottomComponentCount = 0,
+    topPadCount = 0,
+    bottomPadCount = 0,
+  } = {},
 ) {
+  const layerCounts = {
+    component_count: componentCount,
+    pad_count: padCount,
+    top_component_count: topComponentCount,
+    bottom_component_count: bottomComponentCount,
+    top_pad_count: topPadCount,
+    bottom_pad_count: bottomPadCount,
+  };
   for (let index = 0; index < (processList || []).length; index += 1) {
     const item = processList[index] || {};
     const resolved = await resolvePlanProcess(item);
@@ -961,10 +1077,14 @@ async function insertPlanProcesses(
       item.work_type || (Number(item.use_machine) === 1 ? "MACHINE" : null);
     const workType = normalizeWorkType(explicitWorkType || job?.work_type);
     const useMachine = workType === "MACHINE" ? 1 : 0;
+    const layerScope = normalizeLayerScope(
+      item.layer_scope ?? job?.layer_scope,
+      "SINGLE",
+    );
     const throughputSeconds = await resolveThroughputSeconds(
       master.name,
-      componentCount,
-      padCount,
+      layerCounts,
+      layerScope,
     );
     const standardTimeSeconds =
       throughputSeconds ?? Math.max(0, toNumber(item.standard_time_seconds, 0));
@@ -973,9 +1093,9 @@ async function insertPlanProcesses(
       `INSERT INTO production_plan_processes
        (plan_id, process_id, department_id, sequence, planned_quantity,
         manual_manpower, actual_total_seconds_per_pcs, notes,
-        standard_time_seconds, use_machine, work_type, overtime_seconds,
+        standard_time_seconds, use_machine, work_type, layer_scope, overtime_seconds,
         created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         planId,
         processId,
@@ -988,6 +1108,7 @@ async function insertPlanProcesses(
         standardTimeSeconds,
         useMachine,
         workType,
+        layerScope,
         Math.max(0, toNumber(item.overtime_seconds, 0)),
         nowIso(),
         nowIso(),
@@ -1462,6 +1583,22 @@ module.exports = (io) => ({
       const targetQuantity = Math.max(0, toNumber(body.target_quantity, 0));
       const componentCount = Math.max(0, toNumber(body.component_count, 0));
       const padCount = Math.max(0, toNumber(body.pad_count, 0));
+      const topComponentCount = Math.max(
+        0,
+        toNumber(body.top_component_count, componentCount),
+      );
+      const topPadCount = Math.max(
+        0,
+        toNumber(body.top_pad_count, padCount),
+      );
+      const bottomComponentCount = Math.max(
+        0,
+        toNumber(body.bottom_component_count, componentCount),
+      );
+      const bottomPadCount = Math.max(
+        0,
+        toNumber(body.bottom_pad_count, padCount),
+      );
       const gross = Math.max(0, toNumber(body.gross_available_seconds, 0));
       const breakSeconds = Math.max(0, toNumber(body.break_seconds, 0));
       const nonProduction = Math.max(
@@ -1483,12 +1620,14 @@ module.exports = (io) => ({
           `INSERT INTO production_plans
            (plan_code, order_id, order_code, product_name, customer_name,
             order_name, shift_name, order_quantity, component_count, pad_count,
-            period_type, production_date, shift_id, target_quantity, basis_mode,
+            top_component_count, top_pad_count, bottom_component_count,
+            bottom_pad_count, period_type, production_date, shift_id,
+            target_quantity, basis_mode,
             gross_available_seconds, break_seconds, planned_nonproduction_seconds,
             net_available_seconds, efficiency_percent, status, feasibility_status,
             created_by, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                   ?, ?, ?, ?, ?,
+                   ?, ?, ?, ?, ?, ?, ?, ?, ?,
                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             planCode,
@@ -1501,6 +1640,10 @@ module.exports = (io) => ({
             Math.max(0, toNumber(body.order_quantity, order?.order_quantity || 0)),
             componentCount,
             padCount,
+            topComponentCount,
+            topPadCount,
+            bottomComponentCount,
+            bottomPadCount,
             text(body.period_type, "DAY").toUpperCase() === "SHIFT" ? "SHIFT" : "DAY",
             productionDate,
             toIntOrNull(body.shift_id),
@@ -1525,6 +1668,10 @@ module.exports = (io) => ({
           effectiveTakt: effectiveTaktOf(netAvailable, targetQuantity, efficiency),
           componentCount,
           padCount,
+          topComponentCount,
+          bottomComponentCount,
+          topPadCount,
+          bottomPadCount,
         });
         await run("COMMIT");
       } catch (error) {
@@ -1577,6 +1724,71 @@ module.exports = (io) => ({
       const targetQuantity = Math.max(0, toNumber(merged.target_quantity, 0));
       const componentCount = Math.max(0, toNumber(merged.component_count, 0));
       const padCount = Math.max(0, toNumber(merged.pad_count, 0));
+      const legacyComponentChanged =
+        body.component_count !== undefined &&
+        Number(body.component_count) !== Number(before.plan.component_count);
+      const legacyPadChanged =
+        body.pad_count !== undefined &&
+        Number(body.pad_count) !== Number(before.plan.pad_count);
+      const topComponentChanged =
+        body.top_component_count !== undefined &&
+        Number(body.top_component_count) !==
+          Number(before.plan.top_component_count);
+      const topPadChanged =
+        body.top_pad_count !== undefined &&
+        Number(body.top_pad_count) !== Number(before.plan.top_pad_count);
+      const bottomComponentChanged =
+        body.bottom_component_count !== undefined &&
+        Number(body.bottom_component_count) !==
+          Number(before.plan.bottom_component_count);
+      const bottomPadChanged =
+        body.bottom_pad_count !== undefined &&
+        Number(body.bottom_pad_count) !==
+          Number(before.plan.bottom_pad_count);
+      const topComponentCount = Math.max(
+        0,
+        toNumber(
+          topComponentChanged
+            ? body.top_component_count
+            : legacyComponentChanged
+              ? componentCount
+              : merged.top_component_count ?? componentCount,
+          componentCount,
+        ),
+      );
+      const topPadCount = Math.max(
+        0,
+        toNumber(
+          topPadChanged
+            ? body.top_pad_count
+            : legacyPadChanged
+              ? padCount
+              : merged.top_pad_count ?? padCount,
+          padCount,
+        ),
+      );
+      const bottomComponentCount = Math.max(
+        0,
+        toNumber(
+          bottomComponentChanged
+            ? body.bottom_component_count
+            : legacyComponentChanged
+              ? componentCount
+              : merged.bottom_component_count ?? componentCount,
+          componentCount,
+        ),
+      );
+      const bottomPadCount = Math.max(
+        0,
+        toNumber(
+          bottomPadChanged
+            ? body.bottom_pad_count
+            : legacyPadChanged
+              ? padCount
+              : merged.bottom_pad_count ?? padCount,
+          padCount,
+        ),
+      );
       const orderId = toIntOrNull(merged.order_id);
       const order = await getOrderSnapshot(orderId);
       const gross = Math.max(0, toNumber(merged.gross_available_seconds, 0));
@@ -1611,6 +1823,8 @@ module.exports = (io) => ({
             SET order_id = ?, order_code = ?, product_name = ?,
                 customer_name = ?, order_name = ?, shift_name = ?, order_quantity = ?,
                 component_count = ?, pad_count = ?,
+                top_component_count = ?, top_pad_count = ?,
+                bottom_component_count = ?, bottom_pad_count = ?,
                 period_type = ?, production_date = ?, shift_id = ?, target_quantity = ?,
                 basis_mode = ?, gross_available_seconds = ?, break_seconds = ?,
                 planned_nonproduction_seconds = ?, net_available_seconds = ?,
@@ -1635,6 +1849,10 @@ module.exports = (io) => ({
             ),
             componentCount,
             padCount,
+            topComponentCount,
+            topPadCount,
+            bottomComponentCount,
+            bottomPadCount,
             String(merged.period_type || "DAY").toUpperCase() === "SHIFT"
               ? "SHIFT"
               : "DAY",
@@ -1679,6 +1897,10 @@ module.exports = (io) => ({
               ),
               componentCount,
               padCount,
+              topComponentCount,
+              bottomComponentCount,
+              topPadCount,
+              bottomPadCount,
             },
           );
         }
@@ -1865,8 +2087,11 @@ module.exports = (io) => ({
       if (workTypeError) {
         return res.status(400).json({ error: workTypeError });
       }
+      const validation = validateLayerScope(body.layer_scope);
+      if (validation) return res.status(400).json({ error: validation });
       const throughput = normalizeThroughputFields(body);
       const workType = normalizeWorkType(body.work_type, "MANUAL");
+      const layerScope = normalizeLayerScope(body.layer_scope);
       const code = text(body.code).toUpperCase();
       if (await ensureUniqueCode("production_job_items", code)) {
         return res.status(409).json({ error: "Mã nghiệp vụ đã tồn tại" });
@@ -1884,9 +2109,9 @@ module.exports = (io) => ({
       const created = await run(
         `INSERT INTO production_job_items
          (code, name, keywords, description, department_id,
-          time_unit, quantity_type, quantity_per_unit, work_type, is_active,
+          time_unit, quantity_type, quantity_per_unit, work_type, layer_scope, is_active,
           created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           code,
           text(body.name),
@@ -1897,6 +2122,7 @@ module.exports = (io) => ({
           throughput.quantity_type,
           throughput.quantity_per_unit,
           workType,
+          layerScope,
           toNumber(body.is_active, 1) ? 1 : 0,
           nowIso(),
           nowIso(),
@@ -1932,8 +2158,16 @@ module.exports = (io) => ({
       if (workTypeError) {
         return res.status(400).json({ error: workTypeError });
       }
+      const layerScopeError = validateLayerScope(body.layer_scope);
+      if (layerScopeError) {
+        return res.status(400).json({ error: layerScopeError });
+      }
       const throughput = normalizeThroughputFields(body, before);
       const workType = normalizeWorkType(body.work_type, before.work_type);
+      const layerScope = normalizeLayerScope(
+        body.layer_scope !== undefined ? body.layer_scope : before.layer_scope,
+        before.layer_scope
+      );
       const code = text(body.code, before.code).toUpperCase();
       if (await ensureUniqueCode("production_job_items", code, id)) {
         return res.status(409).json({ error: "Mã nghiệp vụ đã tồn tại" });
@@ -1955,7 +2189,7 @@ module.exports = (io) => ({
         `UPDATE production_job_items
          SET code = ?, name = ?, keywords = ?, description = ?,
              department_id = ?, time_unit = ?, quantity_type = ?,
-             quantity_per_unit = ?, work_type = ?, is_active = ?,
+             quantity_per_unit = ?, work_type = ?, layer_scope = ?, is_active = ?,
              updated_at = ?
          WHERE id = ?`,
         [
@@ -1968,6 +2202,7 @@ module.exports = (io) => ({
           throughput.quantity_type,
           throughput.quantity_per_unit,
           workType,
+          layerScope,
           toNumber(body.is_active, before.is_active) ? 1 : 0,
           nowIso(),
           id,
@@ -1991,8 +2226,202 @@ module.exports = (io) => ({
           .status(400)
           .json({ error: "Nghiệp vụ đang được nhân sự sử dụng" });
       }
+      const templateUsed = await get(
+        `SELECT COUNT(*) AS total FROM production_process_template_items WHERE job_item_id = ?`,
+        [id],
+      );
+      if (Number(templateUsed?.total || 0) > 0) {
+        return res
+          .status(400)
+          .json({ error: "Nghiệp vụ đang được quy trình chuẩn sử dụng" });
+      }
       await run(`DELETE FROM production_job_items WHERE id = ?`, [id]);
       res.json({ message: "Đã xoá nghiệp vụ" });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async listProcessTemplates(req, res) {
+    try {
+      const templates = await all(
+        `SELECT * FROM production_process_templates
+         ORDER BY name ASC, id ASC`,
+      );
+      const result = [];
+      for (const template of templates) {
+        const detail = await loadProcessTemplate(template.id);
+        result.push({
+          ...detail,
+          item_count: (detail?.items || []).length,
+        });
+      }
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async getProcessTemplate(req, res) {
+    try {
+      const detail = await loadProcessTemplate(Number(req.params.id));
+      if (!detail) {
+        return res.status(404).json({ error: "Không tìm thấy quy trình chuẩn" });
+      }
+      res.json(detail);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async addProcessTemplate(req, res) {
+    try {
+      const body = req.body || {};
+      const invalid = validateMasterFields(body, { label: "quy trình chuẩn" });
+      if (invalid) return res.status(400).json({ error: invalid });
+      const code = text(body.code).toUpperCase();
+      if (await ensureUniqueCode("production_process_templates", code)) {
+        return res.status(409).json({ error: "Mã quy trình chuẩn đã tồn tại" });
+      }
+      const items = normalizeProcessTemplateItems(body.items);
+      const itemError = await validateProcessTemplateItems(items);
+      if (itemError) return res.status(400).json({ error: itemError });
+
+      await run("BEGIN IMMEDIATE");
+      try {
+        const created = await run(
+          `INSERT INTO production_process_templates
+           (code, name, description, is_active, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            code,
+            text(body.name),
+            text(body.description),
+            toNumber(body.is_active, 1) ? 1 : 0,
+            nowIso(),
+            nowIso(),
+          ],
+        );
+        for (const item of items) {
+          const job = await get(
+            `SELECT * FROM production_job_items WHERE id = ?`,
+            [item.jobItemId],
+          );
+          await run(
+            `INSERT INTO production_process_template_items
+             (template_id, job_item_id, job_name_snapshot,
+              department_id_snapshot, work_type_snapshot,
+              sequence, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              created.lastID,
+              item.jobItemId,
+              job?.name || "",
+              toIntOrNull(job?.department_id),
+              text(job?.work_type, "MANUAL"),
+              item.sequence,
+              nowIso(),
+              nowIso(),
+            ],
+          );
+        }
+        await run("COMMIT");
+      } catch (error) {
+        await run("ROLLBACK");
+        throw error;
+      }
+      res.json({ message: "Đã thêm quy trình chuẩn" });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async updateProcessTemplate(req, res) {
+    try {
+      const id = Number(req.params.id);
+      const before = await get(
+        `SELECT * FROM production_process_templates WHERE id = ?`,
+        [id],
+      );
+      if (!before) {
+        return res.status(404).json({ error: "Không tìm thấy quy trình chuẩn" });
+      }
+      const body = req.body || {};
+      const invalid = validateMasterFields(
+        {
+          code: body.code ?? before.code,
+          name: body.name ?? before.name,
+        },
+        { label: "quy trình chuẩn" },
+      );
+      if (invalid) return res.status(400).json({ error: invalid });
+      const code = text(body.code, before.code).toUpperCase();
+      if (await ensureUniqueCode("production_process_templates", code, id)) {
+        return res.status(409).json({ error: "Mã quy trình chuẩn đã tồn tại" });
+      }
+      const items = normalizeProcessTemplateItems(body.items);
+      const itemError = await validateProcessTemplateItems(items);
+      if (itemError) return res.status(400).json({ error: itemError });
+
+      await run("BEGIN IMMEDIATE");
+      try {
+        await run(
+          `UPDATE production_process_templates
+           SET code = ?, name = ?, description = ?, is_active = ?,
+               updated_at = ?
+           WHERE id = ?`,
+          [
+            code,
+            text(body.name, before.name),
+            text(body.description, before.description),
+            toNumber(body.is_active, before.is_active) ? 1 : 0,
+            nowIso(),
+            id,
+          ],
+        );
+        await run(
+          `DELETE FROM production_process_template_items WHERE template_id = ?`,
+          [id],
+        );
+        for (const item of items) {
+          const job = await get(
+            `SELECT * FROM production_job_items WHERE id = ?`,
+            [item.jobItemId],
+          );
+          await run(
+            `INSERT INTO production_process_template_items
+             (template_id, job_item_id, job_name_snapshot,
+              department_id_snapshot, work_type_snapshot,
+              sequence, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              id,
+              item.jobItemId,
+              job?.name || "",
+              toIntOrNull(job?.department_id),
+              text(job?.work_type, "MANUAL"),
+              item.sequence,
+              nowIso(),
+              nowIso(),
+            ],
+          );
+        }
+        await run("COMMIT");
+      } catch (error) {
+        await run("ROLLBACK");
+        throw error;
+      }
+      res.json({ message: "Đã cập nhật quy trình chuẩn" });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async deleteProcessTemplate(req, res) {
+    try {
+      const id = Number(req.params.id);
+      await run(`DELETE FROM production_process_templates WHERE id = ?`, [id]);
+      res.json({ message: "Đã xoá quy trình chuẩn" });
     } catch (error) {
       res.status(500).json({ error: error.message });
     }

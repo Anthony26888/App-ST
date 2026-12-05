@@ -3,8 +3,8 @@ import { saveAs } from 'file-saver';
 import Logo from '@/assets/avatar-ST.jpg';
 import { formatNumber } from '@/utils/productionPlanning.js';
 
-const BRAND = 'FFD500F9';
-const BRAND_SOFT = 'FFFDF2FF';
+const BRAND = 'FF2563EB';
+const BRAND_SOFT = 'FFEFF6FF';
 const HEADER_FILL = 'FF1E293B';
 const PANEL_FILL = 'FFF8FAFC';
 const INK = 'FF0F172A';
@@ -176,6 +176,24 @@ function staffName(person) {
 
 function buildNotes(group) {
   const notes = [];
+  const layerTimes = group.process?.layer_times || null;
+  const scope = String(
+    layerTimes?.scope || group.process?.layer_scope || 'SINGLE'
+  ).toUpperCase();
+  if (scope === 'BOTH' && layerTimes) {
+    notes.push(
+      `2 mặt · TOP ${formatNumber(layerTimes.top_seconds, 0)}s · BOTTOM ${formatNumber(layerTimes.bottom_seconds, 0)}s`,
+    );
+  } else if (scope === 'TOP' || scope === 'BOTTOM') {
+    notes.push(
+      `${scope} ${formatNumber(layerTimes?.total_seconds ?? group.station?.planning_time_seconds, 0)}s`,
+    );
+  }
+  if (group.actualIsBoth) {
+    notes.push(
+      `Thực tế 2 mặt · TOP ${formatNumber(group.actualTopSeconds, 1)}s · BOTTOM ${formatNumber(group.actualBottomSeconds, 1)}s`,
+    );
+  }
   if (group.pcsCapacity != null) {
     notes.push(
       `PCS ${formatNumber(group.pcsCapacity, 0)}/${formatNumber(group.pcsTarget, 0)}`,

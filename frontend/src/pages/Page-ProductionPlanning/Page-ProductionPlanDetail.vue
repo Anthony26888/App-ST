@@ -299,9 +299,12 @@ import SnackbarFailed from '@/components/Snackbar-Failed.vue';
 import SnackbarSuccess from '@/components/Snackbar-Success.vue';
 import { useProductionPlanningApi } from '@/composables/ProductionPlanning/useProductionPlanningApi.js';
 import {
+  allLayerCounts,
   applyProcessOverrides,
   calculateActualMetrics,
   calculateLineBalance,
+  resolveLayerTimes,
+  round2,
   toNumber,
 } from '@/utils/productionPlanning.js';
 import ButtonSave from '@/components/Button-Save.vue';
@@ -318,6 +321,7 @@ const appliedAiStaffing = computed(() => planData.value?.ai_staffing || null);
 const departmentsForm = ref([]);
 const processOverrides = ref({});
 const selectedProcessId = ref(null);
+const jobItems = ref([]);
 const detailPanelRef = ref(null);
 const loadError = ref('');
 const snackbarSuccess = ref(false);
@@ -370,11 +374,70 @@ const effectiveProcesses = computed(() =>
   applyProcessOverrides(planData.value?.processes || [], processOverrides.value)
 );
 
+function findJobByName(name) {
+  const clean = String(name || '').trim().toLowerCase();
+  if (!clean) return null;
+  return (
+    jobItems.value.find(
+      (job) => String(job.name || '').trim().toLowerCase() === clean
+    ) || null
+  );
+}
+
+function scaleLayerStations(stations, totalSeconds) {
+  const list = Array.isArray(stations) ? stations : [];
+  if (!list.length) return list;
+  const current = list.reduce(
+    (sum, station) => sum + Math.max(0, toNumber(station.standard_time_seconds, 0)),
+    0,
+  );
+  if (current <= 0) {
+    return list.map((station) => ({
+      ...station,
+      standard_time_seconds: round2(totalSeconds / list.length),
+    }));
+  }
+  return list.map((station) => ({
+    ...station,
+    standard_time_seconds: round2(
+      (Math.max(0, toNumber(station.standard_time_seconds, 0)) * totalSeconds) /
+        current,
+    ),
+  }));
+}
+
+function processesForDisplay() {
+  const counts = allLayerCounts(planForm.value);
+  return effectiveProcesses.value.map((process) => {
+    const job = findJobByName(process.process_name);
+    const times = resolveLayerTimes(
+      job,
+      counts,
+      process.layer_scope
+    );
+    const total = times.total_seconds;
+    if (total == null) {
+      return {
+        ...process,
+        layer_scope: times.scope,
+        layer_times: times,
+      };
+    }
+    return {
+      ...process,
+      layer_scope: times.scope,
+      standard_time_seconds: total,
+      stations: scaleLayerStations(process.stations || [], total),
+      layer_times: times,
+    };
+  });
+}
+
 const calculation = computed(() =>
   calculateLineBalance({
     plan: planForm.value,
     departments: departmentsForm.value,
-    processes: effectiveProcesses.value,
+    processes: processesForDisplay(),
   })
 );
 
@@ -477,6 +540,15 @@ function syncDepartmentAvailability() {
   });
 }
 
+async function loadJobItems() {
+  try {
+    jobItems.value = (await api.listJobItems()) || [];
+  } catch (error) {
+    console.warn('Không tải được nghiệp vụ', error);
+    jobItems.value = [];
+  }
+}
+
 async function loadEmployees() {
   try {
     mappingEmployees.value = (await api.listEmployees()) || [];
@@ -522,7 +594,7 @@ async function loadPlan() {
   try {
     const detail = await api.getPlan(planId.value);
     applyDetail(detail);
-    await Promise.all([loadSideData(), loadEmployees()]);
+    await Promise.all([loadSideData(), loadEmployees(), loadJobItems()]);
   } catch (error) {
     loadError.value =
       error.response?.data?.error || 'Không tải được kế hoạch sản xuất';
@@ -980,6 +1052,7 @@ function buildPayload({
   );
   return {
     ...plan,
+    layer: 'TOP',
     departments: departments.map((department) => ({
       department_id: department.department_id,
       available_manpower: Math.max(0, toNumber(department.available_manpower)),
@@ -995,6 +1068,7 @@ function buildPayload({
       use_machine: process.use_machine ? 1 : 0,
       work_type:
         process.work_type || (process.use_machine ? 'MACHINE' : 'MANUAL'),
+      layer_scope: process.layer_scope || 'SINGLE',
       standard_time_seconds: process.standard_time_seconds,
       overtime_seconds: Math.max(
         0,

@@ -258,6 +258,44 @@ describe("Phase 5 – Actuals & Downtime", () => {
     expect(listRes.body.summary[0].defect_rate).toBe(5);
   });
 
+  test("công đoạn BOTH lưu thời gian thực tế TOP/BOTTOM", async () => {
+    const planId = await createDraftPlan({
+      departments: [{ department_name: "Hàn", available_manpower: 3 }],
+      processes: [
+        {
+          name: "SMT thực tế",
+          department_name: "Hàn",
+          standard_time_seconds: 120,
+          sequence: 1,
+          layer_scope: "BOTH",
+        },
+      ],
+    });
+    const stationId = await firstStationId(planId);
+
+    const res = fakeRes();
+    await extended.addActual(
+      req(
+        {
+          plan_station_id: stationId,
+          quantity_completed: 1,
+          top_processing_seconds: 80,
+          bottom_processing_seconds: 40,
+        },
+        { id: planId },
+      ),
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+
+    const listRes = fakeRes();
+    await extended.listActuals(req({}, { id: planId }), listRes);
+    const summary = listRes.body.summary[0];
+    expect(summary.seconds_per_piece).toBe(120);
+    expect(summary.top_seconds_per_piece).toBe(80);
+    expect(summary.bottom_seconds_per_piece).toBe(40);
+  });
+
   test("ghi nhận downtime và tổng hợp theo lý do", async () => {
     const planId = await createDraftPlan();
     const stationId = await firstStationId(planId);

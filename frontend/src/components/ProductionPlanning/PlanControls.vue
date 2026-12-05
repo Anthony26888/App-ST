@@ -38,38 +38,6 @@
         />
       </div>
 
-      <div class="control-item">
-        <v-text-field
-          :model-value="modelValue.component_count"
-          label="Số linh kiện / board"
-          type="number"
-          min="0"
-          step="1"
-          density="compact"
-          variant="outlined"
-          hide-details
-          suffix="pcs"
-          prepend-inner-icon="mdi-chip"
-          @update:model-value="setComponentCount"
-        />
-      </div>
-
-      <div class="control-item">
-        <v-text-field
-          :model-value="modelValue.pad_count"
-          label="Số pad / board"
-          type="number"
-          min="0"
-          step="1"
-          density="compact"
-          variant="outlined"
-          hide-details
-          suffix="pad"
-          prepend-inner-icon="mdi-dots-grid"
-          @update:model-value="setPadCount"
-        />
-      </div>
-
       <div class="control-item control-item--hours">
         <div class="control-label">Thời gian khả dụng</div>
         <v-btn-toggle
@@ -147,6 +115,68 @@
           </v-btn>
         </v-btn-toggle>
       </div>
+
+      <div class="control-item control-item--layers">
+        <div class="control-label">Số liệu theo mặt</div>
+        <v-row dense>
+          <v-col cols="12" sm="6" md="3">
+            <v-text-field
+              :model-value="topComponentCount"
+              label="TOP · linh kiện"
+              type="number"
+              min="0"
+              step="1"
+              density="compact"
+              variant="outlined"
+              hide-details
+              prepend-inner-icon="mdi-chip"
+              @update:model-value="setTopComponentCount"
+            />
+          </v-col>
+          <v-col cols="12" sm="6" md="3">
+            <v-text-field
+              :model-value="topPadCount"
+              label="TOP · pad"
+              type="number"
+              min="0"
+              step="1"
+              density="compact"
+              variant="outlined"
+              hide-details
+              prepend-inner-icon="mdi-dots-grid"
+              @update:model-value="setTopPadCount"
+            />
+          </v-col>
+          <v-col cols="12" sm="6" md="3">
+            <v-text-field
+              :model-value="bottomComponentCount"
+              label="BOTTOM · linh kiện"
+              type="number"
+              min="0"
+              step="1"
+              density="compact"
+              variant="outlined"
+              hide-details
+              prepend-inner-icon="mdi-chip"
+              @update:model-value="setBottomComponentCount"
+            />
+          </v-col>
+          <v-col cols="12" sm="6" md="3">
+            <v-text-field
+              :model-value="bottomPadCount"
+              label="BOTTOM · pad"
+              type="number"
+              min="0"
+              step="1"
+              density="compact"
+              variant="outlined"
+              hide-details
+              prepend-inner-icon="mdi-dots-grid"
+              @update:model-value="setBottomPadCount"
+            />
+          </v-col>
+        </v-row>
+      </div>
     </div>
   </div>
 </template>
@@ -185,6 +215,19 @@ const netAvailableSeconds = computed(() =>
   )
 );
 
+const topComponentCount = computed(() =>
+  Math.max(0, toNumber(props.modelValue.top_component_count ?? props.modelValue.component_count, 0)),
+);
+const topPadCount = computed(() =>
+  Math.max(0, toNumber(props.modelValue.top_pad_count ?? props.modelValue.pad_count, 0)),
+);
+const bottomComponentCount = computed(() =>
+  Math.max(0, toNumber(props.modelValue.bottom_component_count ?? props.modelValue.component_count, 0)),
+);
+const bottomPadCount = computed(() =>
+  Math.max(0, toNumber(props.modelValue.bottom_pad_count ?? props.modelValue.pad_count, 0)),
+);
+
 function update(patch) {
   emit('update:modelValue', { ...props.modelValue, ...patch });
 }
@@ -193,12 +236,20 @@ function setTarget(value) {
   update({ target_quantity: Math.max(0, toNumber(value)) });
 }
 
-function setComponentCount(value) {
-  update({ component_count: Math.max(0, toNumber(value)) });
+function setTopComponentCount(value) {
+  update({ top_component_count: Math.max(0, toNumber(value)) });
 }
 
-function setPadCount(value) {
-  update({ pad_count: Math.max(0, toNumber(value)) });
+function setTopPadCount(value) {
+  update({ top_pad_count: Math.max(0, toNumber(value)) });
+}
+
+function setBottomComponentCount(value) {
+  update({ bottom_component_count: Math.max(0, toNumber(value)) });
+}
+
+function setBottomPadCount(value) {
+  update({ bottom_pad_count: Math.max(0, toNumber(value)) });
 }
 
 function setHours(value) {
@@ -234,20 +285,17 @@ function setBasis(value) {
 
 .control-grid {
   display: grid;
-  grid-template-columns:
-    minmax(120px, 0.9fr)
-    minmax(130px, 1fr)
-    minmax(130px, 1fr)
-    minmax(260px, 2fr)
-    minmax(100px, 0.85fr)
-    minmax(100px, 0.85fr)
-    minmax(130px, 1.05fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   align-items: end;
 }
 
 .control-item {
   min-width: 0;
+}
+
+.control-item--layers {
+  grid-column: 1 / -1;
 }
 
 .control-label {
@@ -270,7 +318,8 @@ function setBasis(value) {
   }
 
   .control-item--hours,
-  .control-item--basis {
+  .control-item--basis,
+  .control-item--layers {
     grid-column: span 2;
   }
 }
@@ -281,7 +330,8 @@ function setBasis(value) {
   }
 
   .control-item--hours,
-  .control-item--basis {
+  .control-item--basis,
+  .control-item--layers {
     grid-column: auto;
   }
 }

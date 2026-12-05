@@ -24,6 +24,10 @@
             <v-icon start icon="mdi-briefcase-outline" />
             Nghiệp vụ
           </v-tab>
+          <v-tab value="processTemplates" class="text-caption">
+            <v-icon start icon="mdi-sitemap-outline" />
+            Quy trình chuẩn
+          </v-tab>
           <v-tab value="employees" class="text-caption">
             <v-icon start icon="mdi-account-outline" />
             Nhân sự
@@ -103,6 +107,11 @@
                   {{ formatWorkType(item.work_type) }}
                 </v-chip>
               </template>
+              <template #item.layer_scope="{ item }">
+                <v-chip size="x-small" variant="tonal" color="info">
+                  {{ layerScopeLabels[item.layer_scope] || 'Chung' }}
+                </v-chip>
+              </template>
               <template #item.throughput="{ item }">
                 <span class="text-caption text-medium-emphasis">
                   {{ formatJobThroughput(item) }}
@@ -129,6 +138,63 @@
                     :disabled="Number(item.employee_count) > 0"
                     @click="askDelete('jobItem', item)"
                   />
+                </div>
+              </template>
+            </AppDataTable>
+          </v-window-item>
+
+          <v-window-item value="processTemplates">
+            <div class="d-flex align-center flex-wrap ga-2 mb-3">
+              <ButtonAdd @click="openProcessTemplate()" />
+              <v-spacer />
+              <InputSearch v-model="searchProcessTemplate" />
+            </div>
+
+            <AppDataTable
+              v-model:search="searchProcessTemplate"
+              :headers="processTemplateHeaders"
+              :items="processTemplates"
+              :loading="loading"
+              item-value="id"
+              no-data-text="Chưa có quy trình chuẩn"
+            >
+              <template #item.code="{ item }">
+                <v-chip size="small" variant="tonal" color="primary">
+                  {{ item.code }}
+                </v-chip>
+              </template>
+              <template #item.steps="{ item }">
+                <div class="d-flex flex-wrap ga-1">
+                  <v-chip
+                    v-for="(step, index) in (item.items || []).slice(0, 4)"
+                    :key="step.id || index"
+                    size="x-small"
+                    variant="tonal"
+                    color="teal"
+                  >
+                    {{ index + 1 }}. {{ formatTemplateStepName(step) }}
+                  </v-chip>
+                  <span
+                    v-if="(item.items || []).length > 4"
+                    class="text-caption text-medium-emphasis"
+                  >
+                    +{{ item.items.length - 4 }}
+                  </span>
+                </div>
+              </template>
+              <template #item.is_active="{ item }">
+                <v-chip
+                  size="x-small"
+                  variant="tonal"
+                  :color="item.is_active ? 'success' : 'grey'"
+                >
+                  {{ item.is_active ? 'Hoạt động' : 'Tắt' }}
+                </v-chip>
+              </template>
+              <template #item.actions="{ item }">
+                <div class="d-flex justify-end ga-1">
+                  <ButtonEdit @click="openProcessTemplate(item)" />
+                  <ButtonRemove @click="askDelete('processTemplate', item)" />
                 </div>
               </template>
             </AppDataTable>
@@ -248,6 +314,25 @@
           />
         </v-col>
         <v-col cols="12">
+          <v-select
+            v-model="jobForm.layer_scope"
+            :items="layerScopeOptions"
+            item-title="label"
+            item-value="value"
+            label="Phạm vi lớp"
+            density="compact"
+            variant="outlined"
+            hide-details
+            prepend-inner-icon="mdi-layers-triple-outline"
+          />
+        </v-col>
+        <v-col cols="12">
+          <div class="text-caption text-medium-emphasis">
+            Chọn "Cả hai mặt" cho SMT/AOI chạy cả TOP lẫn BOTTOM. Các nghiệp vụ
+            board-level giữ "Chung".
+          </div>
+        </v-col>
+        <v-col cols="12">
           <div class="text-caption text-medium-emphasis mb-1">
             Năng suất (tuỳ chọn)
           </div>
@@ -279,7 +364,11 @@
         <v-col cols="12" sm="4">
           <v-text-field
             v-model.number="jobForm.quantity_per_unit"
-            label="Số lượng / đơn vị"
+                :label="
+                  jobForm.quantity_type === 'BOARD'
+                    ? 'Số board / đơn vị'
+                    : 'Số lượng / đơn vị'
+                "
             type="number"
             min="1"
             step="1"
@@ -294,7 +383,8 @@
         <v-col cols="12">
           <div class="text-caption text-medium-emphasis">
             Để trống nếu nghiệp vụ không dùng năng suất. Ví dụ: 3600 linh
-            kiện/giờ hoặc 100 pad/phút.
+            kiện/giờ, 100 pad/phút hoặc 3600 board/giờ. Với BOARD, 1 board =
+            1 sản phẩm = 1 pcs.
           </div>
         </v-col>
         <v-col cols="12">
@@ -332,6 +422,154 @@
         <v-spacer />
         <ButtonCancel @click="jobDialog = false" />
         <ButtonSave :loading="saving" @click="saveJobItem" />
+      </template>
+    </BaseDialog>
+
+    <BaseDialog
+      v-model="processTemplateDialog"
+      max-width="720"
+      :title="processTemplateForm.id ? 'Sửa quy trình chuẩn' : 'Thêm quy trình chuẩn'"
+      :icon="processTemplateForm.id ? 'mdi-pencil' : 'mdi-plus'"
+      :fullscreen="mdAndDown"
+    >
+      <v-row dense>
+        <v-col cols="12" sm="5">
+          <v-text-field
+            v-model="processTemplateForm.code"
+            label="Mã quy trình"
+            density="compact"
+            variant="outlined"
+            hide-details
+          />
+        </v-col>
+        <v-col cols="12" sm="7">
+          <v-text-field
+            v-model="processTemplateForm.name"
+            label="Tên quy trình chuẩn"
+            density="compact"
+            variant="outlined"
+            hide-details
+          />
+        </v-col>
+        <v-col cols="12">
+          <v-textarea
+            v-model="processTemplateForm.description"
+            label="Mô tả"
+            rows="2"
+            density="compact"
+            variant="outlined"
+            hide-details
+          />
+        </v-col>
+        <v-col cols="12">
+          <v-switch
+            v-model="processTemplateForm.is_active"
+            label="Đang sử dụng"
+            color="primary"
+            density="compact"
+            hide-details
+          />
+        </v-col>
+        <v-col cols="12">
+          <div class="text-subtitle-2 font-weight-bold mb-2">
+            Các công đoạn
+          </div>
+        </v-col>
+        <v-col cols="12" sm="9">
+          <v-select
+            v-model="newTemplateJobId"
+            :items="jobItems.filter((item) => item.is_active)"
+            item-title="name"
+            item-value="id"
+            label="Chọn nghiệp vụ"
+            density="compact"
+            variant="outlined"
+            hide-details
+            clearable
+            prepend-inner-icon="mdi-briefcase-outline"
+          />
+        </v-col>
+        <v-col cols="12" sm="3">
+          <v-btn
+            color="primary"
+            variant="tonal"
+            prepend-icon="mdi-plus"
+            class="text-caption w-100"
+            :disabled="!newTemplateJobId"
+            @click="addTemplateItem"
+          >
+            Thêm
+          </v-btn>
+        </v-col>
+        <v-col cols="12">
+          <v-table
+            v-if="processTemplateForm.items.length"
+            density="compact"
+            class="border rounded"
+          >
+            <thead>
+              <tr>
+                <th style="width: 44px">#</th>
+                <th>Công đoạn</th>
+                <th>Phòng ban</th>
+                <th>Hình thức</th>
+                <th style="width: 132px">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(item, index) in processTemplateForm.items"
+                :key="`${item.job_item_id}-${index}`"
+              >
+                <td>{{ index + 1 }}</td>
+                <td>{{ templateItemName(item) }}</td>
+                <td>{{ templateItemDepartment(item) }}</td>
+                <td>
+                  <v-chip
+                    size="x-small"
+                    variant="tonal"
+                    :color="workTypeColor(templateItemWorkType(item))"
+                  >
+                    {{ formatWorkType(templateItemWorkType(item)) }}
+                  </v-chip>
+                </td>
+                <td class="text-right">
+                  <v-btn
+                    icon="mdi-arrow-up"
+                    size="x-small"
+                    variant="text"
+                    :disabled="index === 0"
+                    @click="moveTemplateItem(index, -1)"
+                  />
+                  <v-btn
+                    icon="mdi-arrow-down"
+                    size="x-small"
+                    variant="text"
+                    :disabled="
+                      index === processTemplateForm.items.length - 1
+                    "
+                    @click="moveTemplateItem(index, 1)"
+                  />
+                  <v-btn
+                    icon="mdi-close"
+                    size="x-small"
+                    variant="text"
+                    color="error"
+                    @click="processTemplateForm.items.splice(index, 1)"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </v-table>
+          <div v-else class="text-caption text-medium-emphasis py-3">
+            Chưa có công đoạn nào.
+          </div>
+        </v-col>
+      </v-row>
+      <template #actions>
+        <v-spacer />
+        <ButtonCancel @click="processTemplateDialog = false" />
+        <ButtonSave :loading="saving" @click="saveProcessTemplate" />
       </template>
     </BaseDialog>
 
@@ -611,8 +849,10 @@ const shifts = ref([]);
 const loadingShifts = ref(false);
 const jobItems = ref([]);
 const employees = ref([]);
+const processTemplates = ref([]);
 const searchJobItem = ref('');
 const searchEmployee = ref('');
+const searchProcessTemplate = ref('');
 const selectedProcessId = ref(null);
 const searchDepartment = ref('');
 const snackbarSuccess = ref(false);
@@ -625,6 +865,7 @@ const processDialog = ref(false);
 const stationDialog = ref(false);
 const jobDialog = ref(false);
 const employeeDialog = ref(false);
+const processTemplateDialog = ref(false);
 const deleteDialog = ref(false);
 const deleteTarget = ref(null);
 
@@ -657,6 +898,7 @@ const throughputTimeUnits = [
 const throughputQuantityTypes = [
   { value: 'COMPONENT', title: 'Linh kiện' },
   { value: 'PAD', title: 'Pad' },
+  { value: 'BOARD', title: 'Board / sản phẩm' },
 ];
 
 const throughputTimeUnitLabels = {
@@ -668,6 +910,7 @@ const throughputTimeUnitLabels = {
 const throughputQuantityTypeLabels = {
   COMPONENT: 'linh kiện',
   PAD: 'pad',
+  BOARD: 'board/sản phẩm',
 };
 
 const workTypeOptions = [
@@ -688,6 +931,20 @@ const workTypeColors = {
   PREPARATION: 'warning',
 };
 
+const layerScopeOptions = [
+  { value: 'SINGLE', label: 'Chung / Toàn board' },
+  { value: 'TOP', label: 'TOP' },
+  { value: 'BOTTOM', label: 'BOTTOM' },
+  { value: 'BOTH', label: 'Cả hai mặt' },
+];
+
+const layerScopeLabels = {
+  SINGLE: 'Chung',
+  TOP: 'TOP',
+  BOTTOM: 'BOTTOM',
+  BOTH: 'Cả hai mặt',
+};
+
 const jobForm = reactive({
   id: null,
   code: '',
@@ -699,6 +956,7 @@ const jobForm = reactive({
   quantity_type: null,
   quantity_per_unit: null,
   work_type: 'MANUAL',
+  layer_scope: 'SINGLE',
   is_active: true,
 });
 const employeeForm = reactive({
@@ -710,6 +968,15 @@ const employeeForm = reactive({
   is_active: true,
   lockedCode: false,
 });
+const processTemplateForm = reactive({
+  id: null,
+  code: '',
+  name: '',
+  description: '',
+  is_active: true,
+  items: [],
+});
+const newTemplateJobId = ref(null);
 
 const departmentHeaders = [
   { title: 'Mã', key: 'code', sortable: true },
@@ -724,9 +991,19 @@ const jobHeaders = [
   { title: 'Tên nghiệp vụ', key: 'name', sortable: true },
   { title: 'Phòng ban', key: 'department_name', sortable: true },
   { title: 'Hình thức', key: 'work_type' },
+  { title: 'Phạm vi lớp', key: 'layer_scope' },
   { title: 'Năng suất', key: 'throughput' },
   { title: 'Từ khóa', key: 'keywords' },
   { title: 'Nhân sự', key: 'employee_count', align: 'center' },
+  { title: 'Trạng thái', key: 'is_active', align: 'center' },
+  { title: '', key: 'actions', sortable: false, align: 'end', width: 100 },
+];
+
+const processTemplateHeaders = [
+  { title: 'Mã', key: 'code', sortable: true },
+  { title: 'Tên quy trình chuẩn', key: 'name', sortable: true },
+  { title: 'Số bước', key: 'item_count', align: 'center' },
+  { title: 'Các công đoạn', key: 'steps' },
   { title: 'Trạng thái', key: 'is_active', align: 'center' },
   { title: '', key: 'actions', sortable: false, align: 'end', width: 100 },
 ];
@@ -739,6 +1016,36 @@ const employeeHeaders = [
   { title: 'Trạng thái', key: 'is_active', align: 'center' },
   { title: '', key: 'actions', sortable: false, align: 'end', width: 100 },
 ];
+
+function findTemplateJob(item) {
+  if (!item) return null;
+  const id = Number(item.job_item_id);
+  return jobItems.value.find((job) => Number(job.id) === id) || null;
+}
+
+function templateItemName(item) {
+  const job = findTemplateJob(item);
+  return item?.job_name || item?.job_name_snapshot || job?.name || '—';
+}
+
+function templateItemDepartment(item) {
+  const job = findTemplateJob(item);
+  return item?.department_name || job?.department_name || 'Chưa gán';
+}
+
+function templateItemWorkType(item) {
+  const job = findTemplateJob(item);
+  return (
+    item?.job_work_type ||
+    item?.work_type_snapshot ||
+    job?.work_type ||
+    'MANUAL'
+  );
+}
+
+function formatTemplateStepName(item) {
+  return templateItemName(item);
+}
 
 function formatWorkType(value) {
   return workTypeLabels[value] || workTypeLabels.MANUAL;
@@ -754,6 +1061,9 @@ function formatJobThroughput(item) {
   const quantityType = throughputQuantityTypeLabels[item?.quantity_type];
   if (!Number.isFinite(quantity) || quantity <= 0 || !unit || !quantityType) {
     return '—';
+  }
+  if (item?.quantity_type === 'BOARD') {
+    return `${quantity.toLocaleString('vi-VN')} board/${unit}`;
   }
   return `${quantity.toLocaleString('vi-VN')} ${quantityType}/${unit}`;
 }
@@ -833,6 +1143,14 @@ async function loadJobItems() {
   }
 }
 
+async function loadProcessTemplates() {
+  try {
+    processTemplates.value = (await api.listProcessTemplates()) || [];
+  } catch (error) {
+    showError(error, 'Không tải được quy trình chuẩn');
+  }
+}
+
 async function loadEmployees() {
   try {
     employees.value = (await api.listEmployees()) || [];
@@ -847,6 +1165,7 @@ async function loadAll() {
     loadProcesses(),
     loadShifts(),
     loadJobItems(),
+    loadProcessTemplates(),
     loadEmployees(),
   ]);
   await loadStations();
@@ -864,6 +1183,7 @@ function openJobItem(item = null) {
     quantity_type: item?.quantity_type ?? null,
     quantity_per_unit: item?.quantity_per_unit ?? null,
     work_type: item?.work_type ?? 'MANUAL',
+    layer_scope: item?.layer_scope ?? 'SINGLE',
     is_active: item ? !!item.is_active : true,
   });
   jobDialog.value = true;
@@ -885,6 +1205,7 @@ async function saveJobItem() {
           ? jobForm.quantity_per_unit || null
           : null,
       work_type: jobForm.work_type || 'MANUAL',
+      layer_scope: jobForm.layer_scope || 'SINGLE',
       is_active: jobForm.is_active ? 1 : 0,
     };
     if (jobForm.id) {
@@ -897,6 +1218,76 @@ async function saveJobItem() {
     await Promise.all([loadJobItems(), loadEmployees()]);
   } catch (error) {
     showError(error, 'Không lưu được nghiệp vụ');
+  } finally {
+    saving.value = false;
+  }
+}
+
+function openProcessTemplate(item = null) {
+  Object.assign(processTemplateForm, {
+    id: item?.id ?? null,
+    code: item?.code ?? '',
+    name: item?.name ?? '',
+    description: item?.description ?? '',
+    is_active: item ? !!item.is_active : true,
+    items: (item?.items || []).map((step) => ({
+      job_item_id: step.job_item_id,
+      job_name: step.job_name,
+      job_name_snapshot: step.job_name_snapshot,
+      department_name: step.department_name,
+      job_work_type: step.job_work_type,
+      work_type_snapshot: step.work_type_snapshot,
+      sequence: step.sequence,
+    })),
+  });
+  newTemplateJobId.value = null;
+  processTemplateDialog.value = true;
+}
+
+function addTemplateItem() {
+  if (!newTemplateJobId.value) return;
+  const job = jobItems.value.find(
+    (item) => Number(item.id) === Number(newTemplateJobId.value)
+  );
+  processTemplateForm.items.push({
+    job_item_id: newTemplateJobId.value,
+    job_name: job?.name,
+    department_name: job?.department_name,
+    job_work_type: job?.work_type,
+  });
+  newTemplateJobId.value = null;
+}
+
+function moveTemplateItem(index, delta) {
+  const target = index + delta;
+  if (target < 0 || target >= processTemplateForm.items.length) return;
+  const list = [...processTemplateForm.items];
+  [list[index], list[target]] = [list[target], list[index]];
+  processTemplateForm.items = list;
+}
+
+async function saveProcessTemplate() {
+  saving.value = true;
+  try {
+    const payload = {
+      code: processTemplateForm.code,
+      name: processTemplateForm.name,
+      description: processTemplateForm.description,
+      is_active: processTemplateForm.is_active ? 1 : 0,
+      items: processTemplateForm.items.map((item) => ({
+        job_item_id: item.job_item_id,
+      })),
+    };
+    if (processTemplateForm.id) {
+      await api.updateProcessTemplate(processTemplateForm.id, payload);
+    } else {
+      await api.addProcessTemplate(payload);
+    }
+    processTemplateDialog.value = false;
+    showSuccess('Đã lưu quy trình chuẩn');
+    await loadProcessTemplates();
+  } catch (error) {
+    showError(error, 'Không lưu được quy trình chuẩn');
   } finally {
     saving.value = false;
   }
@@ -1047,6 +1438,7 @@ async function confirmDelete() {
     if (type === 'station') await api.deleteStation(item.id);
     if (type === 'shift') await api.deleteShift(item.id);
     if (type === 'jobItem') await api.deleteJobItem(item.id);
+    if (type === 'processTemplate') await api.deleteProcessTemplate(item.id);
     if (type === 'employee') {
       const result = await api.deleteEmployee(item.id);
       successText = result?.message || successText;
@@ -1059,6 +1451,7 @@ async function confirmDelete() {
       loadStations(),
       loadShifts(),
       loadJobItems(),
+      loadProcessTemplates(),
       loadEmployees(),
     ]);
   } catch (error) {

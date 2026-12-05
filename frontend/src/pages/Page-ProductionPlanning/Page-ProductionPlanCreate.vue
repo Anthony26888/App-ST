@@ -110,6 +110,10 @@
                 <div class="text-subtitle-2 font-weight-bold">
                   Quy trình sản xuất
                 </div>
+                <v-spacer />
+                <div class="text-caption text-medium-emphasis">
+                  Chọn phạm vi mặt cho từng công đoạn
+                </div>
               </div>
 
               <v-alert
@@ -122,6 +126,25 @@
                 Nhập tay tên quy trình, phòng ban và thời gian chuẩn theo đúng
                 thứ tự sản xuất.
               </v-alert>
+
+              <v-row dense class="mb-3">
+                <v-col cols="12" md="6">
+                  <v-select
+                    v-model="selectedTemplateId"
+                    :items="processTemplateOptions"
+                    item-title="title"
+                    item-value="value"
+                    label="Quy trình chuẩn"
+                    density="compact"
+                    variant="outlined"
+                    hide-details
+                    clearable
+                    prepend-inner-icon="mdi-sitemap-outline"
+                    no-data-text="Chưa có quy trình chuẩn"
+                    @update:model-value="applyProcessTemplate"
+                  />
+                </v-col>
+              </v-row>
 
               <v-row dense align="start" class="mb-2">
                 <v-col cols="12" md="3">
@@ -152,34 +175,19 @@
                     @keyup.enter="addManualProcess"
                   />
                 </v-col>
-                <v-col cols="12" md="3">
-                  <div class="d-flex align-start ga-1">
-                    <v-text-field
-                      :model-value="newProcessTime"
-                      label="TG chuẩn"
-                      type="number"
-                      min="0"
-                      step="1"
-                      density="compact"
-                      variant="outlined"
-                      hide-details
-                      suffix="s/pcs"
-                      prepend-inner-icon="mdi-timer-outline"
-                      @update:model-value="onNewProcessTimeInput"
-                      @keyup.enter="addManualProcess"
-                    />
-                    <!-- <v-btn
-                      icon="mdi-robot-outline"
-                      size="small"
-                      variant="tonal"
-                      color="secondary"
-                      class="mt-1"
-                      :loading="estimating"
-                      :disabled="!newProcessName.trim()"
-                      title="AI ước tính thời gian định mức"
-                      @click="estimateWithAi"
-                    /> -->
-                  </div>
+                <v-col cols="12" md="2">
+                  <v-select
+                    v-model="newProcessScope"
+                    :items="layerScopeOptions"
+                    item-title="label"
+                    item-value="value"
+                    label="Mặt"
+                    density="compact"
+                    variant="outlined"
+                    hide-details
+                    prepend-inner-icon="mdi-layers-triple-outline"
+                    @update:model-value="onScopeInput"
+                  />
                 </v-col>
                 <v-col cols="12" md="2">
                   <v-select
@@ -195,6 +203,24 @@
                   />
                 </v-col>
                 <v-col cols="12" md="2">
+                  <div class="d-flex align-start ga-1">
+                    <v-text-field
+                      :model-value="newProcessTime"
+                      label="TG chuẩn"
+                      type="number"
+                      min="0"
+                      step="1"
+                      density="compact"
+                      variant="outlined"
+                      hide-details
+                      suffix="s/pcs"
+                      prepend-inner-icon="mdi-timer-outline"
+                      @update:model-value="onNewProcessTimeInput"
+                      @keyup.enter="addManualProcess"
+                    />
+                  </div>
+                </v-col>
+                <v-col cols="12" md="1">
                   <v-btn
                     color="primary"
                     variant="tonal"
@@ -218,8 +244,9 @@
                     <th class="text-center" style="width: 44px">#</th>
                     <th class="text-left">Quy trình</th>
                     <th class="text-left d-none d-md-table-cell">Phòng ban</th>
-                    <th class="text-left" style="width: 120px">Hình thức</th>
-                    <th class="text-right" style="width: 96px">TG chuẩn</th>
+                    <th class="text-left" style="width: 150px">Mặt</th>
+                    <th class="text-left" style="width: 200px">Hình thức</th>
+                    <th class="text-right" style="width: 150px">TG chuẩn</th>
                     <th class="text-right" style="width: 120px">Thao tác</th>
                   </tr>
                 </thead>
@@ -245,44 +272,53 @@
                       {{ process.department_name || 'Chưa gán' }}
                     </td>
                     <td>
-                      <v-chip
-                        size="x-small"
-                        variant="tonal"
-                        :color="
-                          processModeColors[process.mode] ||
-                          processModeColors.MANUAL
-                        "
-                      >
-                        {{ processModeLabel(process.mode) }}
-                      </v-chip>
+                      <v-select
+                        :model-value="process.layer_scope || 'SINGLE'"
+                        :items="layerScopeOptions"
+                        item-title="label"
+                        item-value="value"
+                        density="compact"
+                        variant="underlined"
+                        hide-details
+                        @update:model-value="updateProcessScope(index, $event)"
+                      />
+                    </td>
+                    <td>
+                      <v-select
+                        :model-value="process.mode"
+                        :items="processModeOptions"
+                        item-title="label"
+                        item-value="value"
+                        density="compact"
+                        variant="underlined"
+                        hide-details
+                        @update:model-value="updateProcessMode(index, $event)"
+                      />
                     </td>
                     <td class="text-right text-body-2">
-                      {{ process.standard_time_seconds || 0 }}s
-                      <v-chip
-                        v-if="process.time_source"
-                        size="x-small"
-                        variant="tonal"
-                        :color="
-                          process.time_source === 'ai'
-                            ? 'secondary'
-                            : process.time_source === 'default'
-                              ? 'grey'
-                              : process.time_source === 'throughput'
-                                ? 'success'
-                                : 'primary'
-                        "
-                        class="ms-1"
+                      <div class="d-flex align-center justify-end ga-1">
+                        <v-text-field
+                          :model-value="process.standard_time_seconds"
+                          type="number"
+                          min="0"
+                          step="1"
+                          density="compact"
+                          variant="underlined"
+                          hide-details
+                          suffix="s"
+                          class="tg-inline"
+                          @update:model-value="
+                            updateProcessStandardTime(index, $event)
+                          "
+                        />
+                      </div>
+                      <div
+                        v-if="process.layer_times?.scope === 'BOTH'"
+                        class="text-caption text-medium-emphasis"
                       >
-                        {{
-                          process.time_source === 'ai'
-                            ? 'AI'
-                            : process.time_source === 'default'
-                              ? 'Mặc định'
-                              : process.time_source === 'throughput'
-                                ? 'Năng suất'
-                                : 'Tay'
-                        }}
-                      </v-chip>
+                        TOP {{ process.layer_times.top_seconds ?? 0 }} +
+                        BOTTOM {{ process.layer_times.bottom_seconds ?? 0 }}
+                      </div>
                     </td>
                     <td class="text-right process-actions">
                       <v-btn
@@ -401,7 +437,10 @@ import PlanControls from '@/components/ProductionPlanning/PlanControls.vue';
 import SnackbarFailed from '@/components/Snackbar-Failed.vue';
 import SnackbarSuccess from '@/components/Snackbar-Success.vue';
 import { useProductionPlanningApi } from '@/composables/ProductionPlanning/useProductionPlanningApi.js';
-import { computeThroughputSeconds } from '@/utils/productionPlanning.js';
+import {
+  allLayerCounts,
+  resolveLayerTimes,
+} from '@/utils/productionPlanning.js';
 
 const router = useRouter();
 const api = useProductionPlanningApi();
@@ -413,12 +452,16 @@ const newProcessTime = ref(0);
 const newProcessManualTime = ref(0);
 const newProcessTimeSource = ref('manual');
 const newProcessMode = ref('MANUAL');
+const newProcessScope = ref('SINGLE');
 // const estimating = ref(false);
 const selectedProcesses = ref([]);
 const jobItems = ref([]);
+const processTemplates = ref([]);
+const selectedTemplateId = ref(null);
 const autoDepartmentId = ref(null);
 const autoJobName = ref('');
 const autoModeName = ref('');
+const autoScopeName = ref('');
 const departmentAutoFilled = ref(false);
 const departmentAvailability = reactive({});
 const snackbarSuccess = ref(false);
@@ -438,6 +481,10 @@ const planForm = ref({
   order_quantity: 0,
   component_count: 0,
   pad_count: 0,
+  top_component_count: 0,
+  top_pad_count: 0,
+  bottom_component_count: 0,
+  bottom_pad_count: 0,
   target_quantity: 0,
   production_date: defaultDate,
   period_type: 'DAY',
@@ -454,11 +501,12 @@ const processModeOptions = [
   { value: 'PREPARATION', label: 'Chuẩn bị' },
 ];
 
-const processModeColors = {
-  MANUAL: 'primary',
-  MACHINE: 'secondary',
-  PREPARATION: 'warning',
-};
+const layerScopeOptions = [
+  { value: 'SINGLE', label: 'Chung' },
+  { value: 'TOP', label: 'TOP' },
+  { value: 'BOTTOM', label: 'BOTTOM' },
+  { value: 'BOTH', label: 'Cả hai mặt' },
+];
 
 const jobItemNames = computed(() => {
   const names = jobItems.value
@@ -467,6 +515,16 @@ const jobItemNames = computed(() => {
     .filter((name) => name);
   return [...new Set(names)];
 });
+
+const processTemplateOptions = computed(() =>
+  processTemplates.value
+    .filter((template) => template.is_active)
+    .map((template) => ({
+      title: template.name,
+      value: template.id,
+      item_count: template.item_count || (template.items || []).length,
+    }))
+);
 
 function findJobByName(name) {
   const clean = String(name || '')
@@ -490,24 +548,59 @@ function normalizeProcessMode(value) {
     : 'MANUAL';
 }
 
-function processModeLabel(mode) {
-  return (
-    processModeOptions.find((option) => option.value === mode)?.label ||
-    'Thủ công'
+function currentLayerCounts() {
+  return allLayerCounts(planForm.value);
+}
+
+function applyProcessTemplate(id) {
+  if (!id) return;
+  const template = processTemplates.value.find(
+    (item) => Number(item.id) === Number(id)
   );
+  if (!template) return;
+  const counts = currentLayerCounts();
+  const rows = [];
+  for (const step of template.items || []) {
+    const job = jobItems.value.find(
+      (item) => Number(item.id) === Number(step.job_item_id)
+    );
+    if (!job) continue;
+    const times = resolveLayerTimes(job, counts);
+    const seconds = times.total_seconds ?? 0;
+    const departmentName = job.department_name || '';
+    if (
+      departmentName &&
+      departmentAvailability[departmentName] === undefined
+    ) {
+      departmentAvailability[departmentName] = 0;
+    }
+    rows.push({
+      name: job.name,
+      department_name: departmentName,
+      department_id: job.department_id ?? null,
+      standard_time_seconds: seconds,
+      manual_standard_time_seconds: 0,
+      manual_time_source: 'manual',
+      time_source: seconds > 0 ? 'throughput' : 'manual',
+      mode: normalizeProcessMode(job.work_type),
+      layer_scope: times.scope,
+      layer_times: times,
+      station_count: 0,
+    });
+  }
+  selectedProcesses.value = rows;
+  syncProcessThroughputTimes();
+  message.value = `Đã áp quy trình chuẩn ${template.name}`;
+  snackbarSuccess.value = true;
 }
 
 function syncProcessThroughputTimes() {
   if (!selectedProcesses.value.length) return;
-  const counts = {
-    component_count: planForm.value.component_count,
-    pad_count: planForm.value.pad_count,
-  };
+  const counts = currentLayerCounts();
   selectedProcesses.value = selectedProcesses.value.map((process) => {
-    const throughputTime = computeThroughputSeconds(
-      findJobByName(process.name),
-      counts
-    );
+    const job = findJobByName(process.name);
+    const times = resolveLayerTimes(job, counts, process.layer_scope);
+    const throughputTime = times.total_seconds;
     const manualTime = Math.max(
       0,
       Number(
@@ -520,7 +613,8 @@ function syncProcessThroughputTimes() {
       : process.manual_time_source || 'manual';
     if (
       process.standard_time_seconds === nextSeconds &&
-      process.time_source === nextSource
+      process.time_source === nextSource &&
+      process.layer_scope === times.scope
     ) {
       return process;
     }
@@ -528,20 +622,20 @@ function syncProcessThroughputTimes() {
       ...process,
       standard_time_seconds: nextSeconds,
       time_source: nextSource,
+      layer_scope: times.scope,
+      layer_times: times,
     };
   });
 }
 
 function syncNewProcessTime() {
-  const throughputTime = computeThroughputSeconds(
+  const times = resolveLayerTimes(
     findJobByName(newProcessName.value),
-    {
-      component_count: planForm.value.component_count,
-      pad_count: planForm.value.pad_count,
-    }
+    currentLayerCounts(),
+    newProcessScope.value
   );
-  if (throughputTime != null) {
-    newProcessTime.value = throughputTime;
+  if (times.total_seconds != null) {
+    newProcessTime.value = times.total_seconds;
     newProcessTimeSource.value = 'throughput';
     return;
   }
@@ -562,9 +656,12 @@ function syncThroughputTimes() {
 
 watch(
   [
-    () => planForm.value.component_count,
-    () => planForm.value.pad_count,
+    () => planForm.value.top_component_count,
+    () => planForm.value.top_pad_count,
+    () => planForm.value.bottom_component_count,
+    () => planForm.value.bottom_pad_count,
     newProcessName,
+    newProcessScope,
     jobItems,
   ],
   syncThroughputTimes,
@@ -586,6 +683,10 @@ function onProcessNameChange(value) {
       newProcessMode.value = 'MANUAL';
       autoModeName.value = '';
     }
+    if (autoScopeName.value) {
+      newProcessScope.value = 'SINGLE';
+      autoScopeName.value = '';
+    }
     return;
   }
   const job = findJobByName(name);
@@ -596,6 +697,9 @@ function onProcessNameChange(value) {
     departmentAutoFilled.value = true;
     newProcessMode.value = normalizeProcessMode(job.work_type);
     autoModeName.value = job.name;
+    const scope = job.layer_scope || 'SINGLE';
+    newProcessScope.value = scope;
+    autoScopeName.value = job.name;
     return;
   }
   if (departmentAutoFilled.value && name !== autoJobName.value) {
@@ -605,6 +709,14 @@ function onProcessNameChange(value) {
     newProcessMode.value = 'MANUAL';
     autoModeName.value = '';
   }
+  if (autoScopeName.value && name !== autoScopeName.value) {
+    newProcessScope.value = 'SINGLE';
+    autoScopeName.value = '';
+  }
+}
+
+function onScopeInput() {
+  autoScopeName.value = '';
 }
 
 function onDepartmentInput() {
@@ -614,12 +726,16 @@ function onDepartmentInput() {
 }
 
 onMounted(async () => {
-  try {
-    const rows = await api.listJobItems();
-    jobItems.value = Array.isArray(rows) ? rows : [];
-  } catch {
-    jobItems.value = [];
-  }
+  const [jobs, templates] = await Promise.allSettled([
+    api.listJobItems(),
+    api.listProcessTemplates(),
+  ]);
+  jobItems.value =
+    jobs.status === 'fulfilled' && Array.isArray(jobs.value) ? jobs.value : [];
+  processTemplates.value =
+    templates.status === 'fulfilled' && Array.isArray(templates.value)
+      ? templates.value
+      : [];
 });
 
 const usedDepartments = computed(() => {
@@ -659,6 +775,12 @@ function addManualProcess() {
         : newProcessTimeSource.value,
     time_source: newProcessTimeSource.value,
     mode: normalizeProcessMode(newProcessMode.value),
+    layer_scope: newProcessScope.value,
+    layer_times: resolveLayerTimes(
+      findJobByName(name),
+      currentLayerCounts(),
+      newProcessScope.value
+    ),
     station_count: 0,
   });
   if (departmentName && departmentAvailability[departmentName] === undefined) {
@@ -670,11 +792,13 @@ function addManualProcess() {
   autoDepartmentId.value = null;
   autoJobName.value = '';
   autoModeName.value = '';
+  autoScopeName.value = '';
   departmentAutoFilled.value = false;
   newProcessTime.value = 0;
   newProcessManualTime.value = 0;
   newProcessTimeSource.value = 'manual';
   newProcessMode.value = 'MANUAL';
+  newProcessScope.value = 'SINGLE';
 }
 
 // async function estimateWithAi() {
@@ -728,6 +852,41 @@ function moveProcess(index, delta) {
   selectedProcesses.value = list;
 }
 
+function updateProcessStandardTime(index, value) {
+  const process = selectedProcesses.value[index];
+  if (!process) return;
+  const seconds = Math.max(0, Number(value) || 0);
+  const list = [...selectedProcesses.value];
+  list[index] = {
+    ...process,
+    standard_time_seconds: seconds,
+    manual_standard_time_seconds: seconds,
+    manual_time_source: 'manual',
+    time_source: 'manual',
+  };
+  selectedProcesses.value = list;
+}
+
+function updateProcessMode(index, value) {
+  const process = selectedProcesses.value[index];
+  if (!process) return;
+  const list = [...selectedProcesses.value];
+  list[index] = {
+    ...process,
+    mode: normalizeProcessMode(value),
+  };
+  selectedProcesses.value = list;
+}
+
+function updateProcessScope(index, value) {
+  const process = selectedProcesses.value[index];
+  if (!process) return;
+  const list = [...selectedProcesses.value];
+  list[index] = { ...process, layer_scope: value };
+  selectedProcesses.value = list;
+  syncProcessThroughputTimes();
+}
+
 function goBack() {
   router.push('/Ke-hoach-san-xuat');
 }
@@ -758,10 +917,19 @@ async function submit() {
     return;
   }
 
+  const counts = currentLayerCounts();
   saving.value = true;
   try {
     const result = await api.createPlan({
       ...planForm.value,
+      component_count:
+        counts.top_component_count + counts.bottom_component_count,
+      pad_count: counts.top_pad_count + counts.bottom_pad_count,
+      top_component_count: counts.top_component_count,
+      bottom_component_count: counts.bottom_component_count,
+      top_pad_count: counts.top_pad_count,
+      bottom_pad_count: counts.bottom_pad_count,
+      layer: 'TOP',
       departments: usedDepartments.value.map((name) => ({
         department_name: name,
         available_manpower: Number(departmentAvailability[name] || 0),
@@ -773,6 +941,7 @@ async function submit() {
         standard_time_seconds: Number(process.standard_time_seconds || 0),
         use_machine: process.mode === 'MACHINE' ? 1 : 0,
         work_type: normalizeProcessMode(process.mode),
+        layer_scope: process.layer_scope || 'SINGLE',
         sequence: index + 1,
         planned_quantity: planForm.value.target_quantity,
       })),
@@ -827,6 +996,10 @@ async function submit() {
 
 .manpower-input {
   max-width: 132px;
+}
+
+.tg-inline {
+  max-width: 88px;
 }
 
 .period-toggle :deep(.v-btn) {

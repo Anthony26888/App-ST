@@ -196,6 +196,32 @@ module.exports = (io) => {
     controller.deleteJobItem,
   );
 
+  router.get(
+    "/ProcessTemplates",
+    requireAuthStrict,
+    controller.listProcessTemplates,
+  );
+  router.get(
+    "/ProcessTemplates/:id",
+    requireAuthStrict,
+    controller.getProcessTemplate,
+  );
+  router.post(
+    "/ProcessTemplates/Add",
+    requirePlanningWriter,
+    controller.addProcessTemplate,
+  );
+  router.put(
+    "/ProcessTemplates/Edit/:id",
+    requirePlanningWriter,
+    controller.updateProcessTemplate,
+  );
+  router.delete(
+    "/ProcessTemplates/Delete/:id",
+    requirePlanningWriter,
+    controller.deleteProcessTemplate,
+  );
+
   router.get("/Employees", requireAuthStrict, controller.listEmployees);
   router.post("/Employees/Add", requirePlanningWriter, controller.addEmployee);
   router.put(

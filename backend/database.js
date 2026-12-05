@@ -2216,6 +2216,10 @@ db.serialize(() => {
       order_quantity INTEGER DEFAULT 0,
       component_count INTEGER DEFAULT 0,
       pad_count INTEGER DEFAULT 0,
+      top_component_count INTEGER DEFAULT 0,
+      top_pad_count INTEGER DEFAULT 0,
+      bottom_component_count INTEGER DEFAULT 0,
+      bottom_pad_count INTEGER DEFAULT 0,
       period_type TEXT DEFAULT 'DAY',
       production_date TEXT,
       shift_id INTEGER,
@@ -2264,6 +2268,33 @@ db.serialize(() => {
     `ALTER TABLE production_plans ADD COLUMN pad_count INTEGER DEFAULT 0`,
     () => {},
   );
+  db.run(
+    `ALTER TABLE production_plans ADD COLUMN top_component_count INTEGER DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plans ADD COLUMN top_pad_count INTEGER DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plans ADD COLUMN bottom_component_count INTEGER DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plans ADD COLUMN bottom_pad_count INTEGER DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `UPDATE production_plans
+     SET top_component_count = component_count,
+         top_pad_count = pad_count,
+         bottom_component_count = component_count,
+         bottom_pad_count = pad_count
+     WHERE top_component_count = 0 AND top_pad_count = 0
+       AND bottom_component_count = 0 AND bottom_pad_count = 0
+       AND (component_count > 0 OR pad_count > 0)`,
+    () => {},
+  );
 
   db.run(`
     CREATE TABLE IF NOT EXISTS production_plan_departments (
@@ -2296,6 +2327,7 @@ db.serialize(() => {
       standard_time_seconds REAL DEFAULT 0,
       use_machine INTEGER DEFAULT 0,
       work_type TEXT DEFAULT 'MANUAL',
+      layer_scope TEXT DEFAULT 'SINGLE',
       created_at TEXT,
       updated_at TEXT,
       FOREIGN KEY (plan_id) REFERENCES production_plans(id) ON DELETE CASCADE,
@@ -2442,6 +2474,8 @@ db.serialize(() => {
       measurement_mode TEXT DEFAULT 'PER_PCS',
       quantity_completed INTEGER DEFAULT 0,
       processing_seconds REAL DEFAULT 0,
+      top_processing_seconds REAL DEFAULT 0,
+      bottom_processing_seconds REAL DEFAULT 0,
       setup_seconds REAL DEFAULT 0,
       downtime_seconds REAL DEFAULT 0,
       defect_quantity INTEGER DEFAULT 0,
@@ -2515,6 +2549,7 @@ db.serialize(() => {
       quantity_type TEXT,
       quantity_per_unit REAL,
       work_type TEXT DEFAULT 'MANUAL',
+      layer_scope TEXT DEFAULT 'SINGLE',
       is_active INTEGER DEFAULT 1,
       created_at TEXT,
       updated_at TEXT
@@ -2541,6 +2576,15 @@ db.serialize(() => {
     `ALTER TABLE production_job_items ADD COLUMN work_type TEXT DEFAULT 'MANUAL'`,
     () => {},
   );
+  db.run(
+    `ALTER TABLE production_job_items ADD COLUMN layer_scope TEXT DEFAULT 'SINGLE'`,
+    () => {
+      db.run(
+        `UPDATE production_job_items SET layer_scope='BOTH' WHERE LOWER(name) LIKE '%smt%' OR LOWER(name) LIKE '%aoi%'`,
+        () => {},
+      );
+    },
+  );
 
   db.run(`
     CREATE TABLE IF NOT EXISTS production_employees (
@@ -2561,6 +2605,35 @@ db.serialize(() => {
       PRIMARY KEY (employee_id, job_id),
       FOREIGN KEY (employee_id) REFERENCES production_employees(id) ON DELETE CASCADE,
       FOREIGN KEY (job_id) REFERENCES production_job_items(id) ON DELETE CASCADE
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_process_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      description TEXT,
+      is_active INTEGER DEFAULT 1,
+      created_at TEXT,
+      updated_at TEXT
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS production_process_template_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      template_id INTEGER NOT NULL,
+      job_item_id INTEGER NOT NULL,
+      job_name_snapshot TEXT,
+      department_id_snapshot INTEGER,
+      work_type_snapshot TEXT,
+      sequence INTEGER DEFAULT 1,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (template_id) REFERENCES production_process_templates(id) ON DELETE CASCADE,
+      FOREIGN KEY (job_item_id) REFERENCES production_job_items(id) ON DELETE RESTRICT,
+      FOREIGN KEY (department_id_snapshot) REFERENCES production_departments(id) ON DELETE SET NULL
     )
   `);
 
@@ -2592,6 +2665,10 @@ db.serialize(() => {
   );
   db.run(
     `ALTER TABLE production_plan_processes ADD COLUMN standard_time_seconds REAL DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_plan_processes ADD COLUMN layer_scope TEXT DEFAULT 'SINGLE'`,
     () => {},
   );
   db.run(
@@ -2644,6 +2721,14 @@ db.serialize(() => {
     `CREATE INDEX IF NOT EXISTS idx_pp_simulations_plan ON production_simulations(plan_id, created_at)`,
   );
   db.run(
+    `ALTER TABLE production_actuals ADD COLUMN top_processing_seconds REAL DEFAULT 0`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_actuals ADD COLUMN bottom_processing_seconds REAL DEFAULT 0`,
+    () => {},
+  );
+  db.run(
     `CREATE INDEX IF NOT EXISTS idx_pp_actuals_plan ON production_actuals(plan_id, recorded_at)`,
   );
   db.run(
@@ -2666,6 +2751,12 @@ db.serialize(() => {
   );
   db.run(
     `CREATE INDEX IF NOT EXISTS idx_pp_job_items_department ON production_job_items(department_id)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_process_template_items_template ON production_process_template_items(template_id, sequence, id)`,
+  );
+  db.run(
+    `CREATE INDEX IF NOT EXISTS idx_pp_process_template_items_job ON production_process_template_items(job_item_id)`,
   );
 });
 

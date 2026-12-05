@@ -21,11 +21,49 @@
           class="mb-3"
         >
           Đã có {{ existingMetrics.records || 0 }} lần đo ·
-          {{ formatNumber(existingMetrics.actual_seconds, 1) }}s/pcs. Lần lưu
-          này ghi thêm một lần đo.
+          {{ formatNumber(existingMetrics.actual_seconds, 1) }}s/pcs<span
+            v-if="isBoth && (existingMetrics.actual_top_seconds || existingMetrics.actual_bottom_seconds)"
+          >
+            · TOP {{ formatNumber(existingMetrics.actual_top_seconds, 1) }}s ·
+            BOTTOM {{ formatNumber(existingMetrics.actual_bottom_seconds, 1) }}s</span
+          >. Lần lưu này ghi thêm một lần đo.
         </v-alert>
 
+        <template v-if="isBoth">
+          <v-text-field
+            v-model.number="form.actual_top_seconds"
+            label="Thời gian thực tế TOP"
+            type="number"
+            min="0.1"
+            step="0.1"
+            density="comfortable"
+            variant="outlined"
+            suffix="giây/pcs"
+            autofocus
+            :error-messages="displayedTopValidation ? [displayedTopValidation] : []"
+            @keyup.enter="submit"
+          />
+          <v-text-field
+            v-model.number="form.actual_bottom_seconds"
+            label="Thời gian thực tế BOTTOM"
+            type="number"
+            min="0.1"
+            step="0.1"
+            density="comfortable"
+            variant="outlined"
+            suffix="giây/pcs"
+            :error-messages="
+              displayedBottomValidation ? [displayedBottomValidation] : []
+            "
+            @keyup.enter="submit"
+          />
+          <div class="text-caption text-medium-emphasis mb-2">
+            Tổng 2 mặt: {{ formatNumber(topSeconds + bottomSeconds, 1) }} giây/pcs
+          </div>
+        </template>
+
         <v-text-field
+          v-else
           v-model.number="form.actual_seconds"
           label="Thời gian thực tế"
           type="number"
@@ -74,6 +112,8 @@ const emit = defineEmits(['update:modelValue', 'save']);
 
 const form = reactive({
   actual_seconds: null,
+  actual_top_seconds: null,
+  actual_bottom_seconds: null,
 });
 
 const dialog = computed({
@@ -92,15 +132,30 @@ const planStationId = computed(
     props.station?.source_plan_station_id ??
     null
 );
+const isBoth = computed(
+  () => String(props.process?.layer_scope || '').toUpperCase() === 'BOTH'
+);
 
 const actualSeconds = computed(() =>
   Math.max(0, toNumber(form.actual_seconds, 0))
 );
+const topSeconds = computed(() =>
+  Math.max(0, toNumber(form.actual_top_seconds, 0))
+);
+const bottomSeconds = computed(() =>
+  Math.max(0, toNumber(form.actual_bottom_seconds, 0))
+);
 
 const validationMessage = computed(() => {
   if (!planStationId.value) return 'Công đoạn chưa có trạm để ghi nhận.';
-  if (actualSeconds.value <= 0) {
+  if (!isBoth.value && actualSeconds.value <= 0) {
     return 'Thời gian thực tế phải lớn hơn 0.';
+  }
+  if (isBoth.value && topSeconds.value <= 0) {
+    return 'Thời gian thực tế TOP phải lớn hơn 0.';
+  }
+  if (isBoth.value && bottomSeconds.value <= 0) {
+    return 'Thời gian thực tế BOTTOM phải lớn hơn 0.';
   }
   return '';
 });
@@ -113,8 +168,26 @@ const displayedValidation = computed(() => {
   return validationMessage.value;
 });
 
+const displayedTopValidation = computed(() => {
+  if (!planStationId.value) return validationMessage.value;
+  if (form.actual_top_seconds === null || form.actual_top_seconds === '') {
+    return '';
+  }
+  return validationMessage.value;
+});
+
+const displayedBottomValidation = computed(() => {
+  if (!planStationId.value) return validationMessage.value;
+  if (form.actual_bottom_seconds === null || form.actual_bottom_seconds === '') {
+    return '';
+  }
+  return validationMessage.value;
+});
+
 function resetForm() {
   form.actual_seconds = null;
+  form.actual_top_seconds = null;
+  form.actual_bottom_seconds = null;
 }
 
 watch(
@@ -133,15 +206,22 @@ watch(
 
 function submit() {
   if (!canSave.value || props.locked || props.submitting) return;
-  emit('save', {
+  const payload = {
     plan_station_id: planStationId.value,
     quantity_completed: 1,
     defect_quantity: 0,
-    processing_seconds: actualSeconds.value,
     setup_seconds: 0,
     downtime_seconds: 0,
     employee_id: '',
     notes: '',
-  });
+  };
+  if (isBoth.value) {
+    payload.top_processing_seconds = topSeconds.value;
+    payload.bottom_processing_seconds = bottomSeconds.value;
+    payload.processing_seconds = topSeconds.value + bottomSeconds.value;
+  } else {
+    payload.processing_seconds = actualSeconds.value;
+  }
+  emit('save', payload);
 }
 </script>

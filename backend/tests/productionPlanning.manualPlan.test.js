@@ -316,6 +316,7 @@ describe("Production Planning - nhập tay khách hàng/đơn hàng/quy trình",
 describe("Production Planning - năng suất linh kiện/pad", () => {
   const componentJobName = "Gắn linh kiện năng suất";
   const padJobName = "In thiếc năng suất";
+  const boardJobName = "Gắn board năng suất";
 
   beforeAll(async () => {
     const componentRes = fakeRes();
@@ -349,6 +350,22 @@ describe("Production Planning - năng suất linh kiện/pad", () => {
       padRes,
     );
     expect(padRes.statusCode).toBe(200);
+
+    const boardRes = fakeRes();
+    await controller.addJobItem(
+      {
+        body: {
+          code: "NV-BOARD",
+          name: boardJobName,
+          time_unit: "HOUR",
+          quantity_type: "BOARD",
+          quantity_per_unit: 3600,
+          is_active: 1,
+        },
+      },
+      boardRes,
+    );
+    expect(boardRes.statusCode).toBe(200);
   });
 
   async function createPlan(body) {
@@ -422,6 +439,27 @@ describe("Production Planning - năng suất linh kiện/pad", () => {
     expect(
       detail.calculation.processes[0].stations[0].standard_time_seconds,
     ).toBe(150);
+  });
+
+  test("tính TG từ năng suất BOARD, 1 board = 1 pcs", async () => {
+    const created = await createPlan({
+      component_count: 0,
+      pad_count: 0,
+      processes: [
+        {
+          name: boardJobName,
+          department_name: "Năng suất",
+          standard_time_seconds: 999,
+          sequence: 1,
+        },
+      ],
+    });
+
+    const detail = await getDetail(created.id);
+    expect(detail.processes[0].standard_time_seconds).toBe(1);
+    expect(
+      detail.calculation.processes[0].stations[0].standard_time_seconds,
+    ).toBe(1);
   });
 
   test("giữ TG nhập tay khi nghiệp vụ sai loại năng suất", async () => {
@@ -669,5 +707,156 @@ describe("Production Planning - hình thức nghiệp vụ", () => {
       res,
     );
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe("Production Planning - phân luồng TOP/BOTTOM", () => {
+  function createPlan(body) {
+    const res = fakeRes();
+    return controller.addPlan(
+      {
+        body: {
+          customer_name: "Khách layer",
+          order_name: "Đơn layer",
+          target_quantity: 100,
+          gross_available_seconds: 28800,
+          efficiency_percent: 100,
+          departments: [
+            { department_name: "Layer dept", available_manpower: 3 },
+          ],
+          processes: [
+            {
+              name: "Công đoạn layer",
+              department_name: "Layer dept",
+              standard_time_seconds: 60,
+              sequence: 1,
+            },
+          ],
+          ...body,
+        },
+        headers: { "x-username": "tester" },
+      },
+      res,
+    ).then(() => res);
+  }
+
+  async function detailOf(id) {
+    const res = fakeRes();
+    await controller.getPlan({ params: { id } }, res);
+    return res.body;
+  }
+
+  test("lưu số liệu riêng cho TOP và BOTTOM", async () => {
+    const res = await createPlan({
+      top_component_count: 100,
+      top_pad_count: 10,
+      bottom_component_count: 200,
+      bottom_pad_count: 20,
+      layer: "BOTTOM",
+    });
+    expect(res.statusCode).toBe(200);
+
+    const detail = await detailOf(res.body.id);
+    expect(detail.plan.top_component_count).toBe(100);
+    expect(detail.plan.top_pad_count).toBe(10);
+    expect(detail.plan.bottom_component_count).toBe(200);
+    expect(detail.plan.bottom_pad_count).toBe(20);
+  });
+
+  test("fallback số liệu cũ cho cả hai mặt", async () => {
+    const res = await createPlan({
+      component_count: 77,
+      pad_count: 8,
+    });
+    expect(res.statusCode).toBe(200);
+
+    const detail = await detailOf(res.body.id);
+    expect(detail.plan.top_component_count).toBe(77);
+    expect(detail.plan.top_pad_count).toBe(8);
+    expect(detail.plan.bottom_component_count).toBe(77);
+    expect(detail.plan.bottom_pad_count).toBe(8);
+  });
+});
+
+describe("Production Planning - phạm vi lớp của nghiệp vụ", () => {
+  const bothJobName = "SMT cả hai mặt test";
+  const singleJobName = "Công đoạn chung test";
+
+  beforeAll(async () => {
+    for (const [code, name, scope] of [
+      ["NV-LAYER-BOTH", bothJobName, "BOTH"],
+      ["NV-LAYER-SINGLE", singleJobName, "SINGLE"],
+    ]) {
+      const res = fakeRes();
+      await controller.addJobItem(
+        {
+          body: {
+            code,
+            name,
+            time_unit: "HOUR",
+            quantity_type: "COMPONENT",
+            quantity_per_unit: 3600,
+            layer_scope: scope,
+            is_active: 1,
+          },
+        },
+        res,
+      );
+      expect(res.statusCode).toBe(200);
+    }
+  });
+
+  function createPlan(body) {
+    const res = fakeRes();
+    return controller.addPlan(
+      {
+        body: {
+          customer_name: "Khách scope",
+          order_name: "Đơn scope",
+          target_quantity: 100,
+          gross_available_seconds: 28800,
+          efficiency_percent: 100,
+          top_component_count: 1800,
+          bottom_component_count: 1800,
+          component_count: 3600,
+          departments: [{ department_name: "Scope dept", available_manpower: 3 }],
+          processes: [
+            {
+              name: body.name,
+              department_name: "Scope dept",
+              standard_time_seconds: 999,
+              sequence: 1,
+              layer_scope: body.layer_scope,
+            },
+          ],
+        },
+        headers: { "x-username": "tester" },
+      },
+      res,
+    ).then(() => res);
+  }
+
+  async function detailOf(id) {
+    const res = fakeRes();
+    await controller.getPlan({ params: { id } }, res);
+    return res.body;
+  }
+
+  test("BOTH cộng thời gian TOP và BOTTOM", async () => {
+    const res = await createPlan({ name: bothJobName, layer_scope: "BOTH" });
+    expect(res.statusCode).toBe(200);
+
+    const detail = await detailOf(res.body.id);
+    expect(detail.processes[0].layer_scope).toBe("BOTH");
+    expect(detail.processes[0].standard_time_seconds).toBe(3600);
+  });
+
+  test("SINGLE giữ nguyên thời gian theo số liệu legacy", async () => {
+    const res = await createPlan({ name: singleJobName, layer_scope: "SINGLE" });
+    expect(res.statusCode).toBe(200);
+
+    const detail = await detailOf(res.body.id);
+    expect(detail.processes[0].layer_scope).toBe("SINGLE");
+    expect(detail.processes[0].standard_time_seconds).toBe(3600);
   });
 });

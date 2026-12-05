@@ -117,6 +117,21 @@ export function useProductionPlanningApi() {
   const deleteJobItem = async (id) =>
     (await axios.delete(`${BASE}/JobItems/Delete/${id}`)).data;
 
+  const listProcessTemplates = async () =>
+    (await axios.get(`${BASE}/ProcessTemplates`)).data;
+
+  const getProcessTemplate = async (id) =>
+    (await axios.get(`${BASE}/ProcessTemplates/${id}`)).data;
+
+  const addProcessTemplate = async (payload) =>
+    (await axios.post(`${BASE}/ProcessTemplates/Add`, payload)).data;
+
+  const updateProcessTemplate = async (id, payload) =>
+    (await axios.put(`${BASE}/ProcessTemplates/Edit/${id}`, payload)).data;
+
+  const deleteProcessTemplate = async (id) =>
+    (await axios.delete(`${BASE}/ProcessTemplates/Delete/${id}`)).data;
+
   const listEmployees = async () =>
     (await axios.get(`${BASE}/Employees`)).data;
 
@@ -214,6 +229,11 @@ export function useProductionPlanningApi() {
     addJobItem,
     updateJobItem,
     deleteJobItem,
+    listProcessTemplates,
+    getProcessTemplate,
+    addProcessTemplate,
+    updateProcessTemplate,
+    deleteProcessTemplate,
     listEmployees,
     addEmployee,
     updateEmployee,

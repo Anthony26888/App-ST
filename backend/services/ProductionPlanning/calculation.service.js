@@ -474,6 +474,8 @@ function summarizeActuals(actuals = []) {
         quantity_completed: 0,
         defect_quantity: 0,
         processing_seconds: 0,
+        top_processing_seconds: 0,
+        bottom_processing_seconds: 0,
         setup_seconds: 0,
         downtime_seconds: 0,
         records: 0,
@@ -492,6 +494,14 @@ function summarizeActuals(actuals = []) {
       0,
       toNumber(row.processing_seconds, 0),
     );
+    item.top_processing_seconds += Math.max(
+      0,
+      toNumber(row.top_processing_seconds, 0),
+    );
+    item.bottom_processing_seconds += Math.max(
+      0,
+      toNumber(row.bottom_processing_seconds, 0),
+    );
     item.setup_seconds += Math.max(0, toNumber(row.setup_seconds, 0));
     item.downtime_seconds += Math.max(0, toNumber(row.downtime_seconds, 0));
     item.records += 1;
@@ -503,6 +513,10 @@ function summarizeActuals(actuals = []) {
       item.processing_seconds + item.setup_seconds + item.downtime_seconds;
     const secondsPerPiece =
       good > 0 ? totalSeconds / good : 0;
+    const topSecondsPerPiece =
+      good > 0 ? item.top_processing_seconds / good : 0;
+    const bottomSecondsPerPiece =
+      good > 0 ? item.bottom_processing_seconds / good : 0;
     return {
       ...item,
       quantity_completed: item.quantity_completed,
@@ -513,9 +527,13 @@ function summarizeActuals(actuals = []) {
           ? round2((item.defect_quantity / item.quantity_completed) * 100)
           : 0,
       processing_seconds: round2(item.processing_seconds),
+      top_processing_seconds: round2(item.top_processing_seconds),
+      bottom_processing_seconds: round2(item.bottom_processing_seconds),
       setup_seconds: round2(item.setup_seconds),
       downtime_seconds: round2(item.downtime_seconds),
       seconds_per_piece: round2(secondsPerPiece),
+      top_seconds_per_piece: round2(topSecondsPerPiece),
+      bottom_seconds_per_piece: round2(bottomSecondsPerPiece),
     };
   });
 }

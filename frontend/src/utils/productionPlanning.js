@@ -76,23 +76,94 @@ const THROUGHPUT_TIME_UNIT_SECONDS = {
   SECOND: 1,
 };
 
-export function computeThroughputSeconds(job, counts = {}) {
+const LAYER_SCOPES = ['SINGLE', 'TOP', 'BOTTOM', 'BOTH'];
+
+export function normalizeLayerScope(value, fallback = 'SINGLE') {
+  const scope = String(value || '').toUpperCase();
+  return LAYER_SCOPES.includes(scope) ? scope : fallback;
+}
+
+export function allLayerCounts(plan = {}) {
+  return {
+    component_count: toNumber(plan.component_count, 0),
+    pad_count: toNumber(plan.pad_count, 0),
+    top_component_count: toNumber(
+      plan.top_component_count ?? plan.component_count,
+      0
+    ),
+    bottom_component_count: toNumber(
+      plan.bottom_component_count ?? plan.component_count,
+      0
+    ),
+    top_pad_count: toNumber(plan.top_pad_count ?? plan.pad_count, 0),
+    bottom_pad_count: toNumber(plan.bottom_pad_count ?? plan.pad_count, 0),
+  };
+}
+
+function countForScope(job, counts = {}, scope = 'SINGLE') {
+  const quantityType = String(job?.quantity_type || '').toUpperCase();
+  if (quantityType === 'BOARD') return 1;
+
+  let top;
+  let bottom;
+  let legacy;
+  if (quantityType === 'PAD') {
+    top = toNumber(counts.top_pad_count ?? counts.pad_count, 0);
+    bottom = toNumber(counts.bottom_pad_count ?? counts.pad_count, 0);
+    legacy = toNumber(counts.pad_count, 0);
+  } else {
+    top = toNumber(counts.top_component_count ?? counts.component_count, 0);
+    bottom = toNumber(
+      counts.bottom_component_count ?? counts.component_count,
+      0
+    );
+    legacy = toNumber(counts.component_count, 0);
+  }
+
+  if (scope === 'BOTH') return top + bottom;
+  if (scope === 'TOP') return top;
+  if (scope === 'BOTTOM') return bottom;
+  return legacy;
+}
+
+function rawThroughputForCount(job, count) {
   if (!job) return null;
   const secondsPerUnit =
     THROUGHPUT_TIME_UNIT_SECONDS[String(job.time_unit || '').toUpperCase()];
   const quantityPerUnit = toNumber(job.quantity_per_unit, 0);
   if (!secondsPerUnit || quantityPerUnit <= 0) return null;
-
   const quantityType = String(job.quantity_type || '').toUpperCase();
-  const count =
-    quantityType === 'COMPONENT'
-      ? toNumber(counts.component_count, 0)
-      : quantityType === 'PAD'
-        ? toNumber(counts.pad_count, 0)
-        : 0;
-  if (count <= 0) return null;
-
+  if (
+    !['COMPONENT', 'PAD', 'BOARD'].includes(quantityType)
+  ) {
+    return null;
+  }
+  if (quantityType !== 'BOARD' && !(count > 0)) return null;
   return Math.max(1, Math.round((count / quantityPerUnit) * secondsPerUnit));
+}
+
+export function computeThroughputSeconds(job, counts = {}) {
+  if (!job) return null;
+  const scope = normalizeLayerScope(counts.layer_scope ?? job.layer_scope);
+  return rawThroughputForCount(job, countForScope(job, counts, scope));
+}
+
+export function resolveLayerTimes(job, counts = {}, scopeOverride) {
+  const scope = normalizeLayerScope(
+    scopeOverride ?? counts.layer_scope ?? job?.layer_scope
+  );
+  return {
+    scope,
+    top_seconds: rawThroughputForCount(job, countForScope(job, counts, 'TOP')),
+    bottom_seconds: rawThroughputForCount(
+      job,
+      countForScope(job, counts, 'BOTTOM')
+    ),
+    total_seconds: rawThroughputForCount(
+      job,
+      countForScope(job, counts, scope)
+    ),
+  };
 }
 
 const toPositiveNumber = (value, fallback = 0) => {
@@ -526,6 +597,8 @@ export function calculateLineBalance({
       use_machine: useMachine ? 1 : 0,
       work_type:
         process.work_type || (useMachine ? 'MACHINE' : 'MANUAL'),
+      layer_scope: process.layer_scope || 'SINGLE',
+      layer_times: process.layer_times || null,
       is_preparation: isPreparation ? 1 : 0,
       one_time_seconds: round2(oneTimeSeconds),
       available_seconds: round2(processAvailable),
@@ -728,6 +801,8 @@ export function calculateActualMetrics({
   for (const process of sorted) {
     const stations = process.stations || [];
     let actualSeconds = 0;
+    let actualTopSeconds = 0;
+    let actualBottomSeconds = 0;
     let goodQuantity = 0;
     let records = 0;
     let measuredStations = 0;
@@ -741,6 +816,8 @@ export function calculateActualMetrics({
       const good = toNumber(row?.good_quantity, 0);
       if (seconds > 0 && good > 0) {
         actualSeconds += seconds;
+        actualTopSeconds += toNumber(row?.top_seconds_per_piece, 0);
+        actualBottomSeconds += toNumber(row?.bottom_seconds_per_piece, 0);
         goodQuantity += good;
         records += toNumber(row?.records, 1);
         measuredStations += 1;
@@ -812,6 +889,8 @@ export function calculateActualMetrics({
       hasActual: actualSeconds > 0,
       measured,
       actual_seconds: round2(actualSeconds),
+      actual_top_seconds: round2(actualTopSeconds),
+      actual_bottom_seconds: round2(actualBottomSeconds),
       good_quantity: goodQuantity,
       records,
       current_staff: currentStaff,

@@ -3,9 +3,7 @@
     <v-card-title
       class="d-flex flex-wrap justify-space-between align-center pa-4 ga-2"
     >
-      <PageHeader
-        :crumbs="[{ title: 'Báo cáo hằng ngày' }]"
-      />
+      <PageHeader :crumbs="[{ title: 'Báo cáo hằng ngày' }]" />
       <v-spacer></v-spacer>
       <div class="d-flex align-center flex-wrap ga-2 justify-end">
         <v-tooltip text="Phân tích AI" location="start">
@@ -159,10 +157,7 @@
                 >Đơn hàng đang sản xuất</span
               >
             </v-card-title>
-            <v-card-text
-             
-              style="height: calc(100% - 64px)"
-            >
+            <v-card-text style="height: calc(100% - 64px)">
               <AppDataTable
                 :items="summary"
                 :search="search"
@@ -223,7 +218,7 @@
                       class="text-subtitle-1 font-weight-bold text-truncate"
                       :title="maxPassCategory"
                     >
-                      {{ maxPassCategory || "-" }}
+                      {{ maxPassCategory || '-' }}
                     </div>
                     <div class="text-caption font-weight-bold">
                       {{ maxPassCategoryData }} pcs
@@ -245,10 +240,10 @@
                       class="text-subtitle-1 font-weight-bold text-truncate"
                       :title="minPassCategory"
                     >
-                      {{ minPassCategory || "-" }}
+                      {{ minPassCategory || '-' }}
                     </div>
                     <div class="text-caption font-weight-bold">
-                      {{ minPassCategoryData || "-" }} pcs
+                      {{ minPassCategoryData || '-' }} pcs
                     </div>
                   </v-card>
                 </v-col>
@@ -375,7 +370,7 @@
                       Hoàn thành
                     </div>
                     <div class="text-subtitle-1 font-weight-bold text-truncate">
-                      {{ passList.reduce((a, b) => a + b, 0) || 0 }}
+                      {{ finalPassList || 0 }}
                       pcs
                     </div>
                   </v-card>
@@ -677,7 +672,10 @@
       <v-card-actions class="pa-4">
         <v-spacer></v-spacer>
         <ButtonSave
-      :disabled="DialogLoading" @click="analyze" :loading="aiLoading">
+          :disabled="DialogLoading"
+          @click="analyze"
+          :loading="aiLoading"
+        >
           <v-icon start>mdi-robot</v-icon>
           Phân tích lại
         </ButtonSave>
@@ -695,59 +693,29 @@
 <script setup>
 // ===== IMPORTS =====
 // Core dependencies
-import axios from "axios";
-import ExcelJS from "exceljs";
-import { saveAs } from "file-saver";
-import { useRouter } from "vue-router";
-import {
-  ref,
-  reactive,
-  computed,
-  watch,
-  onMounted,
-  onUnmounted,
-  nextTick,
-} from "vue";
-import Chart from "chart.js/auto";
-import { useDisplay } from "vuetify";
+import ExcelJS from 'exceljs';
+import { saveAs } from 'file-saver';
+import { ref, computed, watch, nextTick } from 'vue';
 
 // Components
 
-import InputSearch from "@/components/Input-Search.vue";
-import AppDataTable from "@/components/App-DataTable.vue";
-import InputFiles from "@/components/Input-Files.vue";
-import InputField from "@/components/Input-Field.vue";
-import InputSelect from "@/components/Input-Select.vue";
-import InputTextarea from "@/components/Input-Textarea.vue";
-import ButtonImportFile from "@/components/Button-ImportFile.vue";
-import ButtonDownload from "@/components/Button-Download.vue";
-import ButtonEye from "@/components/Button-Eye.vue";
-import SnackbarSuccess from "@/components/Snackbar-Success.vue";
-import SnackbarFailed from "@/components/Snackbar-Failed.vue";
-import Loading from "@/components/Loading.vue";
-import StackedBarChart from "@/components/Chart-StackedBar-PageSummary.vue";
-import StackedBarChartSummary from "@/components/Chart-StackedBar-Summary.vue";
-import CardStatistic from "@/components/Card-Statistic.vue";
-import LinePointChart from "@/components/Chart-PointLine-Summary.vue";
-import ChartDonutSummary from "@/components/Chart-Donut-Summary.vue";
+import SnackbarSuccess from '@/components/Snackbar-Success.vue';
+import SnackbarFailed from '@/components/Snackbar-Failed.vue';
+import Loading from '@/components/Loading.vue';
+import StackedBarChartSummary from '@/components/Chart-StackedBar-Summary.vue';
+import CardStatistic from '@/components/Card-Statistic.vue';
+import LinePointChart from '@/components/Chart-PointLine-Summary.vue';
+import ChartDonutSummary from '@/components/Chart-Donut-Summary.vue';
 
 // Composables
-import { useSummary } from "@/composables/Summary/useSummary";
-import { useSummaryYesterday } from "@/composables/Summary/useSummaryYesterday";
-import { useCompareSummary } from "@/composables/Summary/useCompareSummary";
-import { useSummaryFail } from "@/composables/Summary/useSummaryFail";
-import { useSummaryAI } from "@/composables/Summary/useSummaryAI";
-import { useHistoryPart } from "@/composables/Manufacture/useHistoryPart";
-import { useHistoryPlan } from "@/composables/Manufacture/useHistoryPlan";
-import { useActived } from "@/composables/Summary/useActived";
+import { useSummary } from '@/composables/Summary/useSummary';
+import { useSummaryYesterday } from '@/composables/Summary/useSummaryYesterday';
+import { useCompareSummary } from '@/composables/Summary/useCompareSummary';
+import { useSummaryFail } from '@/composables/Summary/useSummaryFail';
+import { useSummaryAI } from '@/composables/Summary/useSummaryAI';
+import { useHistoryPlan } from '@/composables/Manufacture/useHistoryPlan';
 
 // ===== STATE MANAGEMENT =====
-const { mdAndDown, lgAndUp } = useDisplay();
-// API Configuration
-const Url = import.meta.env.VITE_API_URL;
-
-// Router
-const router = useRouter();
 
 // Initialize composables
 
@@ -759,8 +727,8 @@ const DialogLoading = ref(false); // Loading state
 const DialogAI = ref(false); // AI dialog
 // ===== MESSAGE DIALOG =====
 // Message for success and error notifications
-const MessageDialog = ref("");
-const MessageErrorDialog = ref("");
+const MessageDialog = ref('');
+const MessageErrorDialog = ref('');
 
 // =======Data Summary ========
 const Total_Category_Today = ref(0);
@@ -770,20 +738,20 @@ const Percent_Compare_Category = ref(0);
 const Manufacture_Fail = ref([]);
 
 const summaryFailChart = ref({
-  "Lỗi hàn": 0,
-  "Lỗi linh kiện": 0,
-  "Lỗi ngoại quan": 0,
-  "Lỗi chức năng": 0,
-  "Lỗi lắp ráp cơ khí": 0,
-  "Lỗi quy trình / Vận hành": 0,
-  "Lỗi không xác định": 0,
+  'Lỗi hàn': 0,
+  'Lỗi linh kiện': 0,
+  'Lỗi ngoại quan': 0,
+  'Lỗi chức năng': 0,
+  'Lỗi lắp ráp cơ khí': 0,
+  'Lỗi quy trình / Vận hành': 0,
+  'Lỗi không xác định': 0,
 });
 
 const summaryDetailByType = computed(() => {
   if (!summary.value) return [];
   const grouped = {};
   summary.value.forEach((item) => {
-    const type = item.Type || "Lỗi không xác định";
+    const type = item.Type || 'Lỗi không xác định';
     if (!grouped[type]) {
       grouped[type] = {
         type: type,
@@ -798,52 +766,19 @@ const summaryDetailByType = computed(() => {
 });
 
 // ========Data SelectedType========
-const selectedCategory = ref("");
-const selectedPlanID = ref("");
-const categoryDataChart = ref([]);
+const selectedCategory = ref('');
+const selectedPlanID = ref('');
 
 // ===== Table States =====
-const search = ref("");
-const itemsPerPage = ref(15);
-const page = ref(1);
-const Headers = ref([
-  { key: "PONumber", title: "Dự án", width: "150" },
-  { key: "Name_Order", title: "Đơn hàng", width: "150" },
-  { key: "Category", title: "Hạng mục", width: "200" },
-  {
-    title: "Kế hoạch",
-    align: "center",
-    children: [
-      { title: "Vòng lập (s)", key: "CycleTime_Plan" },
-      { title: "Thời gian (s)", key: "Time_Plan" },
-      { title: "Đầu vào (pcs)", key: "Quantity_Plan" },
-    ],
-  },
-  {
-    title: "Thực tế",
-    align: "center",
-    children: [
-      { title: "Đầu ra (pcs)", key: "Quantity_Real" },
-      { title: "Phần trăm (%)", key: "Percent" },
-      { title: "Ghi chú", key: "Note" },
-    ],
-  },
-]);
+const search = ref('');
 
 const HeadersProject = [
-  { title: "Tên dự án", key: "PONumber", width: "200px" },
-  { title: "Hạng mục", key: "Category", width: "200px" },
-  { title: "Công đoạn", key: "Type" },
-  { title: "Kế hoạch (pcs)", key: "Quantity_Plan" },
-  { title: "Thực tế (pcs)", key: "Quantity_Counting" },
-  { title: "Tỉ lệ (%)", key: "Percent" },
-];
-
-const HeadersActived = [
-  { title: "Tên thiết bị", key: "Device" },
-  { title: "Công đoạn", key: "Source" },
-  { title: "Trạng thái", key: "status" },
-  { title: "Lần cuối online", key: "LatestTimestamp" },
+  { title: 'Tên dự án', key: 'PONumber', width: '200px' },
+  { title: 'Hạng mục', key: 'Category', width: '200px' },
+  { title: 'Công đoạn', key: 'Type' },
+  { title: 'Kế hoạch (pcs)', key: 'Quantity_Plan' },
+  { title: 'Thực tế (pcs)', key: 'Quantity_Counting' },
+  { title: 'Tỉ lệ (%)', key: 'Percent' },
 ];
 
 // ===== COMPUTED =======
@@ -860,7 +795,7 @@ const summaryTypeGrouped = computed(() => {
     }
 
     const exists = grouped[item.Type].categories.some(
-      (c) => c.Category === item.Category,
+      (c) => c.Category === item.Category
     );
 
     if (!exists) {
@@ -960,16 +895,16 @@ const selectedDate = ref(new Date());
 const formattedSelectedDate = computed(() => {
   const date = selectedDate.value;
   const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 });
 
 const formattedSelectedYesterday = computed(() => {
   const date = selectedDate.value;
   const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate() - 1).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate() - 1).padStart(2, '0');
   return `${year}-${month}-${day}`;
 });
 const formattedWeekDate = computed(() => {
@@ -987,9 +922,9 @@ const formattedWeekDate = computed(() => {
   };
 
   const weekNumber = getWeekNumber(monday);
-  const weekday = selectedDateObj.toLocaleDateString("vi-VN", {
-    weekday: "long",
-    timeZone: "Asia/Bangkok",
+  const weekday = selectedDateObj.toLocaleDateString('vi-VN', {
+    weekday: 'long',
+    timeZone: 'Asia/Bangkok',
   });
 
   return `Tuần ${weekNumber} - ${weekday}`;
@@ -998,12 +933,9 @@ const formattedWeekDate = computed(() => {
 // Pass the computed ref to useSummary
 
 const { summary, summaryError } = useSummary(formattedSelectedDate);
-const { summaryYesterday, summaryYesterdayError } = useSummaryYesterday(
-  formattedSelectedYesterday,
-);
+const { summaryYesterday } = useSummaryYesterday(formattedSelectedYesterday);
 const { compareSummary } = useCompareSummary(formattedSelectedDate);
-const { summaryFail, summaryFailError } = useSummaryFail(formattedSelectedDate);
-const { historyPart } = useHistoryPart(selectedPlanID);
+const { summaryFail } = useSummaryFail(formattedSelectedDate);
 const { historyPlan } = useHistoryPlan(selectedPlanID);
 const {
   aiText,
@@ -1015,10 +947,9 @@ const {
   askQuestion,
   clearChat,
 } = useSummaryAI();
-const { status, statusError } = useActived();
 
 // Chat input
-const chatInput = ref("");
+const chatInput = ref('');
 
 // AI Analysis function (includes comparison if available)
 const analyze = () => {
@@ -1056,7 +987,7 @@ const analyze = () => {
 
   // Add top 3 error types only (if any)
   const topErrors = Object.entries(summaryFailChart.value)
-    .filter(([_, count]) => count > 0)
+    .filter(([, count]) => count > 0)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3)
     .map(([type, count]) => `${type}: ${count}`);
@@ -1086,7 +1017,7 @@ const sendChatMessage = async () => {
   if (!chatInput.value.trim()) return;
 
   await askQuestion(chatInput.value);
-  chatInput.value = "";
+  chatInput.value = '';
 
   // Auto-scroll to bottom
   nextTick(() => {
@@ -1105,7 +1036,7 @@ watch(
         chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
       }
     });
-  },
+  }
 );
 
 // Watch for streaming response to auto-scroll
@@ -1121,21 +1052,11 @@ watch(currentChatResponse, () => {
 watch(DialogAI, (newVal) => {
   if (!newVal) {
     clearChat();
-    chatInput.value = "";
+    chatInput.value = '';
   }
 });
 
 // Hàm tính số giây chênh lệch giữa hiện tại và timestamp dạng dd/MM/yyyy HH:mm:ss
-const getTimeDifference = (timestamp) => {
-  if (!timestamp) return Infinity;
-  const now = new Date();
-  // Nếu timestamp là dạng "26/07/2025 14:08:39"
-  const [datePart, timePart] = timestamp.split(" ");
-  const [day, month, year] = datePart.split("/").map(Number);
-  const [hour, minute, second] = timePart.split(":").map(Number);
-  const itemTime = new Date(year, month - 1, day, hour, minute, second);
-  return Math.abs((now - itemTime) / 1000);
-};
 
 // Watch for errors
 watch(summaryError, (error) => {
@@ -1157,8 +1078,8 @@ watch(
 
     // Process each record
     newVal.forEach((item) => {
-      if (item.GroupFail && item.GroupFail.trim() !== "") {
-        const errors = item.GroupFail.split(",").map((e) => e.trim());
+      if (item.GroupFail && item.GroupFail.trim() !== '') {
+        const errors = item.GroupFail.split(',').map((e) => e.trim());
         errors.forEach((err) => {
           if (summaryFailChart.value[err] !== undefined) {
             summaryFailChart.value[err]++;
@@ -1166,11 +1087,11 @@ watch(
         });
       } else {
         // No GroupFail -> count as "Lỗi không xác định"
-        summaryFailChart.value["Lỗi không xác định"]++;
+        summaryFailChart.value['Lỗi không xác định']++;
       }
     });
   },
-  { immediate: true, deep: true },
+  { immediate: true, deep: true }
 );
 
 watch(
@@ -1179,20 +1100,20 @@ watch(
     if (Array.isArray(newValue) && newValue.length > 0) {
       // Lọc các phần tử có Quantity_Error > 0
       Manufacture_Fail.value = newValue.filter(
-        (item) => Number(item.Quantity_Error) > 0,
+        (item) => Number(item.Quantity_Error) > 0
       );
     } else {
       // Nếu mảng rỗng hoặc không hợp lệ, reset lại
       Manufacture_Fail.value = [];
     }
   },
-  { immediate: true, deep: true },
+  { immediate: true, deep: true }
 );
 
 watch(
   compareSummary,
   (newValue) => {
-    if (newValue && typeof newValue === "object") {
+    if (newValue && typeof newValue === 'object') {
       // Check if newValue is an array and has items
       if (Array.isArray(newValue) && newValue.length > 0) {
         const data = newValue[0]; // Get first item if it's an array
@@ -1209,29 +1130,13 @@ watch(
       }
     }
   },
-  { immediate: true, deep: true },
+  { immediate: true, deep: true }
 );
-
-watch(historyPart, (newData) => {
-  categoryDataChart.value = newData.filter(
-    (item) => item.PartNumber === selectedCategory.value,
-  );
-});
 
 const totalCategoryPassToday = computed(() => {
   if (!summary.value) return []; // Phòng hờ summary chưa có dữ liệu
 
   return summary.value.filter((item) => {
-    return (
-      Number(item.Quantity_Counting || 0) >= Number(item.Quantity_Plan || 0)
-    );
-  });
-});
-
-const totalCategoryPassYesterday = computed(() => {
-  if (!summaryYesterday.value) return []; // Phòng hờ summary chưa có dữ liệu
-
-  return summaryYesterday.value.filter((item) => {
     return (
       Number(item.Quantity_Counting || 0) >= Number(item.Quantity_Plan || 0)
     );
@@ -1270,84 +1175,87 @@ const totalCategoryInProgressToday = computed(() => {
 });
 
 const selectedCategoryRate = computed(() => {
-  // Tỉ lệ = đúng 2 số đang hiện trên thẻ Kế hoạch / Hoàn thành
-  // (Σ planList / Σ passList — cùng nguồn lịch sử, cộng mọi dòng hạng mục)
+  // Tỉ lệ = tổng kế hoạch / tổng pass cuối cùng của category đang chọn
   const plan = planList.value.reduce((a, b) => a + (Number(b) || 0), 0);
-  const done = passList.value.reduce((a, b) => a + (Number(b) || 0), 0);
+  const done = finalPassList.value;
   if (plan <= 0) return 0;
   return parseFloat(Math.min(100, Math.max(0, (done * 100) / plan)).toFixed(1));
 });
 
 // ===== CHART CONFIGURATION =====s
-const progress = computed(() =>
-  categoryDataChart.value.map((item) => item.Timestamp || 0),
+const categoryHistory = computed(() =>
+  historyPlan.value.filter(
+    (item) => item.Category === selectedCategory.value
+  )
 );
 
-const passList = computed(() =>
-  categoryDataChart.value.map((item) => Number(item.Quantity || 0)),
+const progress = computed(() =>
+  [
+    ...new Set(
+      categoryHistory.value
+        .map((item) => item.Created_At)
+        .filter(Boolean)
+    ),
+  ].sort((a, b) => (a > b ? 1 : -1))
 );
+
+const categorySurfaceTotals = computed(() => {
+  const totals = new Map();
+  categoryHistory.value.forEach((item) => {
+    const date = item.Created_At;
+    if (!date) return;
+    const row = totals.get(date) || { top: 0, bottom: 0, oneSide: 0 };
+    const quantity = Number(item.Quantity_Real || 0);
+    const surface = String(item.Surface || '').toUpperCase();
+    if (surface === 'TOP') row.top += quantity;
+    if (surface === 'BOTTOM') row.bottom += quantity;
+    if (surface === '1 MẶT' || surface === '1 MAT') row.oneSide += quantity;
+    totals.set(date, row);
+  });
+  return totals;
+});
+
+const passList = computed(() => {
+  let cumulativeTop = 0;
+  let cumulativeBottom = 0;
+  return progress.value.map((date) => {
+    const row = categorySurfaceTotals.value.get(date) || {
+      top: 0,
+      bottom: 0,
+      oneSide: 0,
+    };
+    const top = Number(row.top || 0);
+    const bottom = Number(row.bottom || 0);
+    const oneSide = Number(row.oneSide || 0);
+    if (top > 0 || bottom > 0) {
+      cumulativeTop += top;
+      cumulativeBottom += bottom;
+      return Math.min(cumulativeTop, cumulativeBottom);
+    }
+    return oneSide;
+  });
+});
+
+const finalPassList = computed(() => {
+  if (!passList.value.length) return 0;
+  return Number(passList.value[passList.value.length - 1]) || 0;
+});
 
 // Kế hoạch = Σ Quantity_Plan của category đang chọn (từ bảng plan, không phụ thuộc ngày)
 const planList = computed(() =>
   historyPlan.value
     .filter((item) => item.Category === selectedCategory.value)
-    .map((item) => Number(item.Quantity_Plan || 0)),
+    .map((item) => Number(item.Quantity_Plan || 0))
 );
-
-// Pie chart items
-const pieItems = computed(() => {
-  const colors = [
-    "rgba(255,99,132,0.8)",
-    "rgba(255,159,64,0.8)",
-    "rgba(255,205,86,0.8)",
-    "rgba(75,192,192,0.8)",
-    "rgba(54,162,235,0.8)",
-    "rgba(153,102,255,0.8)",
-    "rgba(200,200,200,0.5)", // màu cho "Lỗi không xác định"
-  ];
-
-  const entries = Object.entries(summaryFailChart.value).filter(
-    ([_, value]) => Number.isFinite(value) && value > 0,
-  );
-
-  const total = entries.reduce((sum, [, value]) => sum + value, 0);
-
-  // Trường hợp không có lỗi nào
-  if (total === 0) {
-    return [
-      {
-        id: 1,
-        title: "Không lỗi",
-        value: 100,
-        count: 0,
-        color: "rgba(200,200,200,0.5)",
-      },
-    ];
-  }
-
-  // Chuyển sang dạng {id, title, value: %, count, color}
-  return entries.map(([title, value], i) => ({
-    id: i + 1,
-    title,
-    value: +((value / total) * 100).toFixed(1), // phần trăm
-    count: value, // số lượng thật
-    color: colors[i % colors.length],
-  }));
-});
 
 const handleCategoryClick = (category, item) => {
   selectedCategory.value = category;
-
   selectedPlanID.value = item.PlanID;
-  categoryDataChart.value = historyPart.value.filter(
-    (item) => item.PartNumber === selectedCategory.value,
-  );
 };
 
 const handleClose = () => {
-  selectedCategory.value = "";
-  selectedPlanID.value = "";
-  categoryDataChart.value = [];
+  selectedCategory.value = '';
+  selectedPlanID.value = '';
 };
 
 const passSummaryGroup = computed(() => {
@@ -1366,15 +1274,15 @@ const passSummaryGroup = computed(() => {
       };
     }
 
-    if (surface === "TOP") {
+    if (surface === 'TOP') {
       grouped[source].top += qty;
     }
 
-    if (surface === "BOTTOM") {
+    if (surface === 'BOTTOM') {
       grouped[source].bottom += qty;
     }
 
-    if (surface === "1 Mặt") {
+    if (surface === '1 Mặt') {
       grouped[source].oneSide += qty;
     }
   });
@@ -1406,7 +1314,7 @@ const progressGroup = computed(() => Object.keys(passSummaryGroup.value));
 const passDataGroup = computed(() => Object.values(passSummaryGroup.value));
 
 const maxPassDataGroup = computed(() => {
-  return passDataGroup.value.length ? Math.max(...passDataGroup.value) : "-";
+  return passDataGroup.value.length ? Math.max(...passDataGroup.value) : '-';
 });
 
 const maxPassTypeGroup = computed(() => {
@@ -1414,17 +1322,17 @@ const maxPassTypeGroup = computed(() => {
     !passSummaryGroup.value ||
     Object.keys(passSummaryGroup.value).length === 0
   )
-    return "-";
+    return '-';
   return Object.entries(passSummaryGroup.value).reduce(
     (max, [type, qty]) => {
       return qty > max.qty ? { type, qty } : max;
     },
-    { type: "-", qty: -Infinity },
+    { type: '-', qty: -Infinity }
   ).type;
 });
 
 const minPassDataGroup = computed(() => {
-  return passDataGroup.value.length ? Math.min(...passDataGroup.value) : "-";
+  return passDataGroup.value.length ? Math.min(...passDataGroup.value) : '-';
 });
 
 const minPassTypeGroup = computed(() => {
@@ -1432,12 +1340,12 @@ const minPassTypeGroup = computed(() => {
     !passSummaryGroup.value ||
     Object.keys(passSummaryGroup.value).length === 0
   )
-    return "-";
+    return '-';
   return Object.entries(passSummaryGroup.value).reduce(
     (min, [type, qty]) => {
       return qty < min.qty ? { type, qty } : min;
     },
-    { type: "-", qty: Infinity },
+    { type: '-', qty: Infinity }
   ).type;
 });
 
@@ -1468,12 +1376,12 @@ const maxPassCategory = computed(() => {
     !categorySummaryGroup.value ||
     Object.keys(categorySummaryGroup.value).length === 0
   )
-    return "-";
+    return '-';
   return Object.entries(categorySummaryGroup.value).reduce(
     (max, [cat, qty]) => {
       return qty > max.qty ? { cat, qty } : max;
     },
-    { cat: "-", qty: -Infinity },
+    { cat: '-', qty: -Infinity }
   ).cat;
 });
 
@@ -1487,12 +1395,12 @@ const minPassCategory = computed(() => {
     !categorySummaryGroup.value ||
     Object.keys(categorySummaryGroup.value).length === 0
   )
-    return "-";
+    return '-';
   return Object.entries(categorySummaryGroup.value).reduce(
     (min, [cat, qty]) => {
       return qty < min.qty ? { cat, qty } : min;
     },
-    { cat: "-", qty: Infinity },
+    { cat: '-', qty: Infinity }
   ).cat;
 });
 
@@ -1501,54 +1409,46 @@ const minPassCategory = computed(() => {
  * Resets all dialog states and form data
  * Called after successful operations
  */
-function Reset() {
-  DialogSuccess.value = true;
-  DialogLoading.value = false;
-}
 
 /**
  * Handles error states
  * Shows error notification and resets loading state
  */
-function Error() {
-  DialogFailed.value = true;
-  DialogLoading.value = false;
-}
 
 // ===== TẢI BÁO CÁO HẰNG NGÀY (UI/layout giống Page-DetailManufacture) =====
 const DownloadSummaryReport = async () => {
   DialogLoading.value = true;
   try {
     const wb = new ExcelJS.Workbook();
-    const fontName = "Times New Roman";
+    const fontName = 'Times New Roman';
     const d = selectedDate.value || new Date();
-    const pad = (n) => String(n).padStart(2, "0");
+    const pad = (n) => String(n).padStart(2, '0');
     const dateLabel = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
     const safeDate = `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`;
 
     const thinBorder = {
-      top: { style: "thin" },
-      left: { style: "thin" },
-      bottom: { style: "thin" },
-      right: { style: "thin" },
+      top: { style: 'thin' },
+      left: { style: 'thin' },
+      bottom: { style: 'thin' },
+      right: { style: 'thin' },
     };
 
     const addTitleRow = (ws, text, lastCol) => {
       ws.mergeCells(1, 1, 1, lastCol);
-      const cell = ws.getCell("A1");
+      const cell = ws.getCell('A1');
       cell.value = text;
       cell.font = {
         name: fontName,
         size: 20,
         bold: true,
-        color: { argb: "FFFFFFFF" },
+        color: { argb: 'FFFFFFFF' },
       };
       cell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FF1F4E79" },
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF1F4E79' },
       };
-      cell.alignment = { vertical: "middle", horizontal: "center" };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
       ws.getRow(1).height = 32;
     };
 
@@ -1560,16 +1460,16 @@ const DownloadSummaryReport = async () => {
           name: fontName,
           size: 11,
           bold: true,
-          color: { argb: "FFFFFFFF" },
+          color: { argb: 'FFFFFFFF' },
         };
         cell.fill = {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: "FF4472C4" },
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FF4472C4' },
         };
         cell.alignment = {
-          vertical: "middle",
-          horizontal: "center",
+          vertical: 'middle',
+          horizontal: 'center',
           wrapText: true,
         };
         cell.border = thinBorder;
@@ -1584,22 +1484,28 @@ const DownloadSummaryReport = async () => {
         cell.border = thinBorder;
         if (zebra) {
           cell.fill = {
-            type: "pattern",
-            pattern: "solid",
-            fgColor: { argb: "FFF2F2F2" },
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFF2F2F2' },
           };
         }
       }
     };
 
-    const addMergedBox = (ws, rowNum, col, text, { font, zebra, span = 2 } = {}) => {
+    const addMergedBox = (
+      ws,
+      rowNum,
+      col,
+      text,
+      { font, zebra, span = 2 } = {}
+    ) => {
       for (let c = col; c < col + span; c++) {
         const cell = ws.getRow(rowNum).getCell(c);
         cell.border = thinBorder;
         if (zebra) {
           cell.fill = {
-            type: "pattern",
-            pattern: "solid",
+            type: 'pattern',
+            pattern: 'solid',
             fgColor: { argb: zebra },
           };
         }
@@ -1608,8 +1514,8 @@ const DownloadSummaryReport = async () => {
       master.value = text;
       master.font = font || { name: fontName, size: 11 };
       master.alignment = {
-        vertical: "middle",
-        horizontal: "center",
+        vertical: 'middle',
+        horizontal: 'center',
         wrapText: true,
       };
       ws.mergeCells(rowNum, col, rowNum, col + span - 1);
@@ -1623,14 +1529,14 @@ const DownloadSummaryReport = async () => {
         name: fontName,
         size: 13,
         bold: true,
-        color: { argb: "FFFFFFFF" },
+        color: { argb: 'FFFFFFFF' },
       };
       cell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FF2E75B6" },
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF2E75B6' },
       };
-      cell.alignment = { vertical: "middle", horizontal: "left" };
+      cell.alignment = { vertical: 'middle', horizontal: 'left' };
       cell.border = thinBorder;
       ws.getRow(rowIdx).height = 24;
     };
@@ -1638,18 +1544,22 @@ const DownloadSummaryReport = async () => {
     const noDataRow = (ws, rowNum, colCount) => {
       ws.mergeCells(rowNum, 1, rowNum, colCount);
       const nc = ws.getRow(rowNum).getCell(1);
-      nc.value = "Chưa có dữ liệu";
+      nc.value = 'Chưa có dữ liệu';
       nc.font = { name: fontName, size: 11, italic: true };
-      nc.alignment = { vertical: "middle", horizontal: "center" };
+      nc.alignment = { vertical: 'middle', horizontal: 'center' };
       nc.border = thinBorder;
       return rowNum + 1;
     };
 
     const vsText = (p) =>
-      p > 0 ? `+${p}% vs hôm qua` : p < 0 ? `${p}% vs hôm qua` : "0% vs hôm qua";
+      p > 0
+        ? `+${p}% vs hôm qua`
+        : p < 0
+          ? `${p}% vs hôm qua`
+          : '0% vs hôm qua';
 
     // ===== SHEET 1: BÁO CÁO HẰNG NGÀY =====
-    const ws = wb.addWorksheet("BÁO CÁO HẰNG NGÀY");
+    const ws = wb.addWorksheet('BÁO CÁO HẰNG NGÀY');
     ws.columns = [
       { width: 22 },
       { width: 22 },
@@ -1661,26 +1571,29 @@ const DownloadSummaryReport = async () => {
     addTitleRow(ws, `BÁO CÁO HẰNG NGÀY (${dateLabel})`, 6);
     let r = 3;
 
-    setSectionRow(ws, r, 6, "I. THÔNG TIN TỔNG QUAN");
+    setSectionRow(ws, r, 6, 'I. THÔNG TIN TỔNG QUAN');
     r += 1;
     const overviewRows = [
-      ["Ngày báo cáo", dateLabel],
+      ['Ngày báo cáo', dateLabel],
       [
-        "Tổng số dự án",
+        'Tổng số dự án',
         `${summaryPlanManufacture.value?.length || 0} (${vsText(Number(projectComparePercent.value) || 0)})`,
       ],
       [
-        "Tổng số hạng mục",
+        'Tổng số hạng mục',
         `${summary.value?.length || 0} (${vsText(Number(categoryComparePercent.value) || 0)})`,
       ],
       [
-        "Hạng mục hoàn thành",
+        'Hạng mục hoàn thành',
         `${totalCategoryPassToday.value?.length || 0} (Đạt mục tiêu: ${Number(goalAchievementPercent.value) || 0}%)`,
       ],
-      ["Dự án đang thực hiện", `${Number(totalCategoryInProgressToday.value) || 0}`],
+      [
+        'Dự án đang thực hiện',
+        `${Number(totalCategoryInProgressToday.value) || 0}`,
+      ],
     ];
     overviewRows.forEach(([label, val], i) => {
-      const zebra = i % 2 === 1 ? "FFF2F2F2" : null;
+      const zebra = i % 2 === 1 ? 'FFF2F2F2' : null;
       addMergedBox(ws, r, 1, label, { zebra });
       addMergedBox(ws, r, 3, val, { zebra, span: 4 });
       ws.getRow(r).height = 20;
@@ -1688,15 +1601,15 @@ const DownloadSummaryReport = async () => {
     });
     r += 1;
 
-    setSectionRow(ws, r, 6, "II. ĐƠN HÀNG ĐANG SẢN XUẤT");
+    setSectionRow(ws, r, 6, 'II. ĐƠN HÀNG ĐANG SẢN XUẤT');
     r += 1;
     setHeaderRow(ws, r, [
-      "Tên dự án",
-      "Hạng mục",
-      "Công đoạn",
-      "Kế hoạch (pcs)",
-      "Thực tế (pcs)",
-      "Tỉ lệ (%)",
+      'Tên dự án',
+      'Hạng mục',
+      'Công đoạn',
+      'Kế hoạch (pcs)',
+      'Thực tế (pcs)',
+      'Tỉ lệ (%)',
     ]);
     r += 1;
     const rows = summary.value || [];
@@ -1705,9 +1618,9 @@ const DownloadSummaryReport = async () => {
     } else {
       rows.forEach((item, i) => {
         const row = ws.getRow(r);
-        row.getCell(1).value = item.PONumber ?? "";
-        row.getCell(2).value = item.Category ?? "";
-        row.getCell(3).value = item.Type ?? "";
+        row.getCell(1).value = item.PONumber ?? '';
+        row.getCell(2).value = item.Category ?? '';
+        row.getCell(3).value = item.Type ?? '';
         row.getCell(4).value = Number(item.Quantity_Plan) || 0;
         row.getCell(5).value = Number(item.Quantity_Counting) || 0;
         row.getCell(6).value = Number(item.Percent) || 0;
@@ -1719,27 +1632,27 @@ const DownloadSummaryReport = async () => {
     }
     r += 1;
 
-    setSectionRow(ws, r, 6, "III. PHÂN BỔ THEO HẠNG MỤC");
+    setSectionRow(ws, r, 6, 'III. PHÂN BỔ THEO HẠNG MỤC');
     r += 1;
     // Header gộp full 6 cột (mỗi cột logic span 2 cột vật lý, giống mẫu DetailManufacture)
     const catHeaderFont = {
       name: fontName,
       size: 11,
       bold: true,
-      color: { argb: "FFFFFFFF" },
+      color: { argb: 'FFFFFFFF' },
     };
     const catHeaderFill = (col) => {
       for (let c = col; c < col + 2; c++) {
         ws.getRow(r).getCell(c).fill = {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: "FF4472C4" },
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FF4472C4' },
         };
       }
     };
-    addMergedBox(ws, r, 1, "Hạng mục", { font: catHeaderFont });
-    addMergedBox(ws, r, 3, "Số lượng (pcs)", { font: catHeaderFont });
-    addMergedBox(ws, r, 5, "Tỷ lệ (%)", { font: catHeaderFont });
+    addMergedBox(ws, r, 1, 'Hạng mục', { font: catHeaderFont });
+    addMergedBox(ws, r, 3, 'Số lượng (pcs)', { font: catHeaderFont });
+    addMergedBox(ws, r, 5, 'Tỷ lệ (%)', { font: catHeaderFont });
     catHeaderFill(1);
     catHeaderFill(3);
     catHeaderFill(5);
@@ -1753,30 +1666,38 @@ const DownloadSummaryReport = async () => {
     } else {
       catLabels.forEach((label, i) => {
         const qty = Number(catData[i]) || 0;
-        const zebra = i % 2 === 1 ? "FFF2F2F2" : null;
+        const zebra = i % 2 === 1 ? 'FFF2F2F2' : null;
         addMergedBox(ws, r, 1, label, { zebra });
         addMergedBox(ws, r, 3, qty, { zebra });
-        addMergedBox(
-          ws,
-          r,
-          5,
-          Number(((qty / catTotal) * 100).toFixed(1)),
-          { zebra },
-        );
+        addMergedBox(ws, r, 5, Number(((qty / catTotal) * 100).toFixed(1)), {
+          zebra,
+        });
         ws.getRow(r).getCell(5).numFmt = '0.0"%"';
         ws.getRow(r).height = 20;
         r += 1;
       });
-      addMergedBox(ws, r, 1, `Hạng mục cao nhất: ${maxPassCategory.value || "-"} (${Number(maxPassCategoryData.value) || 0} pcs)`, { span: 6 });
+      addMergedBox(
+        ws,
+        r,
+        1,
+        `Hạng mục cao nhất: ${maxPassCategory.value || '-'} (${Number(maxPassCategoryData.value) || 0} pcs)`,
+        { span: 6 }
+      );
       ws.getRow(r).height = 20;
       r += 1;
-      addMergedBox(ws, r, 1, `Hạng mục thấp nhất: ${minPassCategory.value || "-"} (${minPassCategoryData.value ?? "-"} pcs)`, { span: 6 });
+      addMergedBox(
+        ws,
+        r,
+        1,
+        `Hạng mục thấp nhất: ${minPassCategory.value || '-'} (${minPassCategoryData.value ?? '-'} pcs)`,
+        { span: 6 }
+      );
       ws.getRow(r).height = 20;
       r += 1;
     }
 
     // ===== SHEET 2: CHI TIẾT KẾ HOẠCH – THỰC TẾ =====
-    const ws2 = wb.addWorksheet("CHI TIẾT KẾ HOẠCH–THỰC TẾ");
+    const ws2 = wb.addWorksheet('CHI TIẾT KẾ HOẠCH–THỰC TẾ');
     ws2.columns = [
       { width: 18 },
       { width: 22 },
@@ -1791,15 +1712,15 @@ const DownloadSummaryReport = async () => {
     addTitleRow(ws2, `CHI TIẾT KẾ HOẠCH – THỰC TẾ (${dateLabel})`, 9);
     let r2 = 3;
     setHeaderRow(ws2, r2, [
-      "Dự án",
-      "Đơn hàng",
-      "Hạng mục",
-      "Vòng lập (s)",
-      "Thời gian (s)",
-      "Đầu vào (pcs)",
-      "Đầu ra (pcs)",
-      "Phần trăm (%)",
-      "Ghi chú",
+      'Dự án',
+      'Đơn hàng',
+      'Hạng mục',
+      'Vòng lập (s)',
+      'Thời gian (s)',
+      'Đầu vào (pcs)',
+      'Đầu ra (pcs)',
+      'Phần trăm (%)',
+      'Ghi chú',
     ]);
     r2 += 1;
     if (rows.length === 0) {
@@ -1807,16 +1728,17 @@ const DownloadSummaryReport = async () => {
     } else {
       rows.forEach((item, i) => {
         const row = ws2.getRow(r2);
-        row.getCell(1).value = item.PONumber ?? "";
-        row.getCell(2).value = item.Name_Order ?? "";
-        row.getCell(3).value = item.Category ?? "";
+        row.getCell(1).value = item.PONumber ?? '';
+        row.getCell(2).value = item.Name_Order ?? '';
+        row.getCell(3).value = item.Category ?? '';
         row.getCell(4).value = Number(item.CycleTime_Plan) || 0;
         row.getCell(5).value = Number(item.Time_Plan) || 0;
         row.getCell(6).value = Number(item.Quantity_Plan) || 0;
-        row.getCell(7).value = Number(item.Quantity_Real ?? item.Quantity_Counting) || 0;
+        row.getCell(7).value =
+          Number(item.Quantity_Real ?? item.Quantity_Counting) || 0;
         row.getCell(8).value = Number(item.Percent) || 0;
         row.getCell(8).numFmt = '0.0"%"';
-        row.getCell(9).value = item.Note ?? "";
+        row.getCell(9).value = item.Note ?? '';
         styleDataRow(row, 9, i % 2 === 1);
         row.height = 20;
         r2 += 1;
@@ -1826,9 +1748,9 @@ const DownloadSummaryReport = async () => {
     const buf = await wb.xlsx.writeBuffer();
     saveAs(
       new Blob([buf], {
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       }),
-      `Bao_cao_hang_ngay_${safeDate}.xlsx`,
+      `Bao_cao_hang_ngay_${safeDate}.xlsx`
     );
   } catch (e) {
     DialogFailed.value = true;
@@ -1840,17 +1762,9 @@ const DownloadSummaryReport = async () => {
 <script>
 export default {
   components: {
-    InputSearch,
-    InputFiles,
-    InputField,
-    ButtonImportFile,
-    ButtonDownload,
-    ButtonEye,
     SnackbarSuccess,
     SnackbarFailed,
     Loading,
-    InputSelect,
-    InputTextarea,
     CardStatistic,
   },
   data() {
