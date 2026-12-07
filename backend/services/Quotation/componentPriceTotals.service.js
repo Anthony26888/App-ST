@@ -1,4 +1,7 @@
 const db = require("../../database.js");
+const {
+  applyQuoteComponentTaxes,
+} = require("./componentTax.service.js");
 
 const all = (sql, params = []) =>
   new Promise((resolve, reject) =>
@@ -37,7 +40,8 @@ async function getComponentPriceTotal(quoteId) {
     get(`SELECT * FROM QuotationComponentImports WHERE quotation_id = ?`, [id]),
     all(`SELECT * FROM QuotationComponentPrices WHERE quotation_id = ?`, [id]),
   ]);
-  return computeComponentTotal(prices, importRow);
+  const taxedPrices = await applyQuoteComponentTaxes(id, prices);
+  return computeComponentTotal(taxedPrices, importRow);
 }
 
 module.exports = {

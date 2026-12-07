@@ -325,6 +325,15 @@
           Mouser: {{ item.mouser_pn }}
         </div>
       </template>
+      <template #[`item.description`]="{ item }">
+        <span
+          class="text-caption d-inline-block text-truncate"
+          style="max-width: 220px"
+          :title="item.description || ''"
+        >
+          {{ item.description || '—' }}
+        </span>
+      </template>
       <template #[`item.image_url`]="{ item }">
         <v-img
           v-if="item.image_url || item.thumbnail_url"
@@ -350,9 +359,20 @@
         </div>
       </template>
       <template #[`item.extended_price_usd`]="{ item }">
-        <span class="font-weight-medium">{{
-          formatUsd(item.extended_price_usd)
-        }}</span>
+        <div class="d-flex align-center ga-1">
+          <span class="font-weight-medium">{{
+            formatUsd(item.extended_price_usd)
+          }}</span>
+          <v-chip
+            v-if="Number(item.tax_percent) > 0"
+            size="x-small"
+            variant="tonal"
+            color="success"
+            :title="item.tax_keyword ? `Từ khoá: ${item.tax_keyword}` : ''"
+          >
+            +{{ item.tax_percent }}%
+          </v-chip>
+        </div>
       </template>
       <template #[`item.match_status`]="{ item }">
         <v-chip
@@ -615,6 +635,7 @@ const componentHeaders = [
   { title: 'STT', key: 'line_no', width: '60px' },
   { title: 'Designator', key: 'reference_designator', width: '200px' },
   { title: 'MPN', key: 'mpn', width: '170px' },
+  { title: 'Description', key: 'description', width: '220px' },
   { title: 'Ảnh', key: 'image_url', width: '56px', sortable: false },
   { title: 'NSX', key: 'manufacturer', width: '120px' },
   { title: 'SL mua/board', key: 'quantity_purchased', width: '110px' },
@@ -659,10 +680,11 @@ const adjustedComponentPrices = computed(() => {
     );
     const qty =
       Number(row.quantity_purchased) || Number(row.quantity_requested) || 0;
+    const taxFactor = 1 + (Number(row.tax_percent) || 0) / 100;
     return {
       ...row,
       unit_price_usd: unit,
-      extended_price_usd: roundPrice(unit * qty),
+      extended_price_usd: roundPrice(unit * qty * taxFactor),
     };
   });
 });

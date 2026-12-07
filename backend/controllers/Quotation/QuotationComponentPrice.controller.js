@@ -25,6 +25,9 @@ const {
 const {
   getComponentPriceTotal,
 } = require("../../services/Quotation/componentPriceTotals.service.js");
+const {
+  applyQuoteComponentTaxes,
+} = require("../../services/Quotation/componentTax.service.js");
 
 const all = (sql, params = []) =>
   new Promise((resolve, reject) =>
@@ -314,7 +317,7 @@ async function getPriceRows(quoteId) {
        id ASC`,
     [quoteId],
   );
-  return rows.map(parsePriceRow);
+  return applyQuoteComponentTaxes(quoteId, rows.map(parsePriceRow));
 }
 
 function mergeManualRows(rows, manualRows) {

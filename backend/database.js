@@ -765,6 +765,23 @@ db.serialize(() => {
   `);
 
   db.run(`
+    CREATE TABLE IF NOT EXISTS PriceBookTaxKeywords (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      price_book_id INTEGER NOT NULL,
+      keyword TEXT NOT NULL,
+      percent REAL DEFAULT 0,
+      created_at TEXT,
+      updated_at TEXT,
+      FOREIGN KEY (price_book_id) REFERENCES PriceBooks(id) ON DELETE CASCADE
+    )
+  `);
+
+  db.run(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_price_book_tax_keyword_unique
+    ON PriceBookTaxKeywords (price_book_id, keyword)
+  `);
+
+  db.run(`
     CREATE TABLE IF NOT EXISTS PartMaster (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       mpn TEXT NOT NULL UNIQUE,

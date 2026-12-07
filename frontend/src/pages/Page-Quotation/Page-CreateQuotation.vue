@@ -1228,6 +1228,7 @@ const priceBookDetail = ref({
   groups: [],
   overrides: [],
   pad_rates: [],
+  tax_keywords: [],
 });
 // const EXTRA_COST_OPTIONS = [0, 5, 10, 15, 20];
 
@@ -1386,7 +1387,11 @@ const extraFeePerBoard = computed(
 const pcbaTotal = computed(
   () => itemsSubtotal.value + extraFeePerBoard.value + nreVnd.value
 );
-const pcbaPerBoard = computed(() => pcbaTotal.value / boardQty.value);
+const pcbaPerBoard = computed(
+  () =>
+    nreVnd.value / boardQty.value +
+    (itemsSubtotal.value + extraFeePerBoard.value)
+);
 const unitPricePerBoard = computed(
   () => componentPriceTotalVnd.value + pcbCost.value + pcbaPerBoard.value
 );
@@ -1527,6 +1532,7 @@ async function loadPriceBook() {
       groups: Array.isArray(data.groups) ? data.groups : [],
       overrides: Array.isArray(data.overrides) ? data.overrides : [],
       pad_rates: Array.isArray(data.pad_rates) ? data.pad_rates : [],
+      tax_keywords: Array.isArray(data.tax_keywords) ? data.tax_keywords : [],
     };
   } catch (error) {
     console.error(error);

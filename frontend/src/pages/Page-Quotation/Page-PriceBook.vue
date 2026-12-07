@@ -96,111 +96,17 @@
               <!-- <v-tab :value="0" class="text-caption">{{
                 isPadMode ? 'Phân loại linh kiện' : 'Nhóm giá'
               }}</v-tab> -->
-              <v-tab v-if="isPadMode" :value="2" class="text-caption"
+              <v-tab v-if="isPadMode" :value="1" class="text-caption"
                 >Giá pad</v-tab
               >
-              <v-tab :value="1" class="text-caption">Giá riêng MPN</v-tab>
+              <v-tab :value="2" class="text-caption">Giá riêng MPN</v-tab>
+              <v-tab :value="3" class="text-caption">Từ khoá chịu thuế</v-tab>
             </v-tabs>
             <v-divider />
 
             <v-card-text>
               <v-window v-model="tab">
-                <v-window-item :value="0">
-                  <v-table density="compact" class="border rounded">
-                    <thead>
-                      <tr class="bg-grey-lighten-4">
-                        <th class="text-caption">Mã</th>
-                        <th class="text-caption">Tên nhóm</th>
-                        <th class="text-caption">Mount</th>
-                        <th class="text-caption">Đơn vị</th>
-                        <th class="text-caption">Số chân</th>
-                        <th v-if="!isPadMode" class="text-caption text-right">
-                          Đơn giá
-                        </th>
-                        <th class="text-caption text-center">Ưu tiên</th>
-                        <th class="text-caption">Pattern</th>
-                        <th class="text-caption text-center">Active</th>
-                        <th class="text-caption">Thao tác</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="group in bookData.groups" :key="group.id">
-                        <td class="text-caption font-weight-medium">
-                          {{ group.group_code }}
-                        </td>
-                        <td class="text-caption">{{ group.group_name }}</td>
-                        <td class="text-caption">{{ group.mount_type }}</td>
-                        <td class="text-caption">{{ group.unit }}</td>
-                        <td class="text-caption" :title="pinHint(group)">
-                          <div class="d-flex flex-column">
-                            <span class="font-weight-medium">{{
-                              pinSummary(group)
-                            }}</span>
-                            <span class="text-caption text-medium-emphasis">
-                              {{ pinModeLabel(group.pin_mode) }}
-                            </span>
-                          </div>
-                        </td>
-                        <td v-if="!isPadMode" class="text-caption text-right">
-                          {{ formatMoney(group.unit_price) }}
-                        </td>
-                        <td class="text-caption text-center">
-                          {{ group.priority }}
-                        </td>
-                        <td class="text-caption pattern-cell">
-                          {{
-                            (group.patterns || [])
-                              .map((p) => p.pattern)
-                              .join(', ') ||
-                            (group.keywords
-                              ? `Từ khóa: ${group.keywords}`
-                              : '—')
-                          }}
-                        </td>
-                        <td class="text-center">
-                          <v-icon
-                            :color="
-                              Number(group.active) === 1 ? 'success' : 'grey'
-                            "
-                            size="18"
-                          >
-                            {{
-                              Number(group.active) === 1
-                                ? 'mdi-check-circle'
-                                : 'mdi-minus-circle'
-                            }}
-                          </v-icon>
-                        </td>
-                        <td>
-                          <v-btn
-                            icon="mdi-pencil"
-                            size="x-small"
-                            variant="text"
-                            color="primary"
-                            @click="openGroupDialog(group)"
-                          />
-                          <v-btn
-                            icon="mdi-delete-outline"
-                            size="x-small"
-                            variant="text"
-                            color="error"
-                            @click="askDelete('group', group)"
-                          />
-                        </td>
-                      </tr>
-                      <tr v-if="!bookData.groups.length">
-                        <td
-                          :colspan="isPadMode ? 9 : 10"
-                          class="text-center text-grey py-6 text-caption"
-                        >
-                          Chưa có nhóm giá nào.
-                        </td>
-                      </tr>
-                    </tbody>
-                  </v-table>
-                </v-window-item>
-
-                <v-window-item v-if="isPadMode" :value="2">
+                <v-window-item v-if="isPadMode" :value="1">
                   <div class="d-flex justify-space-between align-center w-100">
                     <v-alert
                       type="info"
@@ -280,7 +186,7 @@
                   </div>
                 </v-window-item>
 
-                <v-window-item :value="1">
+                <v-window-item :value="2">
                   <div class="d-flex justify-end mb-2">
                     <v-btn
                       variant="tonal"
@@ -392,10 +298,7 @@
                       </tr>
                     </thead>
                     <tbody>
-                      <tr
-                        v-for="part in paginatedLearnedParts"
-                        :key="part.id"
-                      >
+                      <tr v-for="part in paginatedLearnedParts" :key="part.id">
                         <td class="text-caption font-weight-medium">
                           {{ part.mpn }}
                         </td>
@@ -413,7 +316,9 @@
                           <v-chip
                             size="x-small"
                             variant="tonal"
-                            :color="part.source === 'manual' ? 'success' : 'info'"
+                            :color="
+                              part.source === 'manual' ? 'success' : 'info'
+                            "
                           >
                             {{ part.source === 'manual' ? 'Nhập tay' : 'AI' }}
                           </v-chip>
@@ -464,6 +369,75 @@
                       :total-visible="5"
                     />
                   </div>
+                </v-window-item>
+
+                <v-window-item :value="3">
+                  <div class="d-flex align-center flex-wrap ga-2 mb-2">
+                    <v-alert
+                      type="info"
+                      variant="tonal"
+                      density="compact"
+                      class="text-caption"
+                    >
+                      Mỗi dòng là một từ khoá. Khi Description (ánh xạ từ file
+                      BOM) chứa từ khoá, cộng thêm % vào thành tiền linh kiện.
+                    </v-alert>
+                    <v-spacer />
+                    <v-btn
+                      variant="tonal"
+                      color="primary"
+                      prepend-icon="mdi-plus"
+                      class="text-caption"
+                      :disabled="!bookData.book"
+                      @click="openTaxKeywordDialog()"
+                    >
+                      Thêm từ khoá
+                    </v-btn>
+                  </div>
+                  <v-table density="compact" class="border rounded">
+                    <thead>
+                      <tr class="bg-grey-lighten-4">
+                        <th class="text-caption">Key mapping</th>
+                        <th class="text-caption text-right">Phần trăm</th>
+                        <th class="text-caption">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        v-for="(item, index) in taxKeywords"
+                        :key="item.id || `new-${index}`"
+                      >
+                        <td class="text-caption">{{ item.keyword }}</td>
+                        <td class="text-caption text-right">
+                          {{ item.percent }}%
+                        </td>
+                        <td>
+                          <v-btn
+                            icon="mdi-pencil-outline"
+                            size="x-small"
+                            variant="text"
+                            color="primary"
+                            @click="openTaxKeywordDialog(item)"
+                          />
+                          <v-btn
+                            icon="mdi-delete-outline"
+                            size="x-small"
+                            variant="text"
+                            color="error"
+                            @click="askDelete('taxKeyword', item)"
+                          />
+                        </td>
+                      </tr>
+                      <tr v-if="!taxKeywords.length">
+                        <td
+                          colspan="3"
+                          class="text-center text-grey py-6 text-caption"
+                        >
+                          Chưa có từ khoá chịu thuế.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </v-table>
                 </v-window-item>
               </v-window>
             </v-card-text>
@@ -535,6 +509,42 @@
     :saving="savingOverride"
     @submit="saveOverride"
   />
+
+  <!-- TAX KEYWORD DIALOG -->
+  <BaseDialog
+    v-model="dialogTaxKeyword"
+    width="480"
+    :title="
+      editingTaxKeyword ? 'Sửa từ khoá chịu thuế' : 'Thêm từ khoá chịu thuế'
+    "
+    icon="mdi-percent-outline"
+  >
+    <v-text-field
+      v-model="taxKeywordForm.keyword"
+      label="Key mapping *"
+      variant="outlined"
+      density="compact"
+      placeholder="VD: CONN"
+      class="mb-2"
+    />
+    <v-text-field
+      v-model.number="taxKeywordForm.percent"
+      label="Phần trăm"
+      type="number"
+      min="0"
+      step="any"
+      suffix="%"
+      variant="outlined"
+      density="compact"
+    />
+    <template #actions>
+      <ButtonCancel @cancel="dialogTaxKeyword = false" />
+      <ButtonSave
+        :disabled="!taxKeywordForm.keyword?.trim() || savingTaxKeywords"
+        @save="submitTaxKeyword"
+      />
+    </template>
+  </BaseDialog>
 
   <DigiKeyInfoDialog v-model="dialogDetail" :mpn="detailMpn" />
 
@@ -753,7 +763,13 @@ const Url = import.meta.env.VITE_API_URL;
 
 const books = ref([]);
 const selectedBookId = ref(null);
-const bookData = ref({ book: null, groups: [], overrides: [], pad_rates: [] });
+const bookData = ref({
+  book: null,
+  groups: [],
+  overrides: [],
+  pad_rates: [],
+  tax_keywords: [],
+});
 const learnedParts = ref([]);
 const learnedLoading = ref(false);
 const learnedSearch = ref('');
@@ -763,9 +779,14 @@ const savingLearned = ref(false);
 const learnedForm = reactive({ pad_count: 0, process_code: '' });
 const learnedPage = ref(1);
 const learnedPageSize = ref(10);
-const tab = ref(0);
+const tab = ref(2);
 const padRates = ref([]);
 const savingPadRates = ref(false);
+const taxKeywords = ref([]);
+const savingTaxKeywords = ref(false);
+const dialogTaxKeyword = ref(false);
+const editingTaxKeyword = ref(null);
+const taxKeywordForm = reactive({ keyword: '', percent: 0 });
 const isPadMode = computed(
   () => bookData.value.book?.pricing_mode === 'per_pad'
 );
@@ -779,13 +800,18 @@ const filteredLearnedParts = computed(() => {
   if (!query) return learnedParts.value;
   return learnedParts.value.filter((part) =>
     [part.mpn, part.package].some((value) =>
-      String(value || '').toLowerCase().includes(query)
+      String(value || '')
+        .toLowerCase()
+        .includes(query)
     )
   );
 });
 
 const learnedPageCount = computed(() =>
-  Math.max(1, Math.ceil(filteredLearnedParts.value.length / learnedPageSize.value))
+  Math.max(
+    1,
+    Math.ceil(filteredLearnedParts.value.length / learnedPageSize.value)
+  )
 );
 
 const paginatedLearnedParts = computed(() => {
@@ -918,8 +944,15 @@ async function loadBooks() {
       await loadBook(preferred.id);
     } else {
       selectedBookId.value = null;
-      bookData.value = { book: null, groups: [], overrides: [], pad_rates: [] };
+      bookData.value = {
+        book: null,
+        groups: [],
+        overrides: [],
+        pad_rates: [],
+        tax_keywords: [],
+      };
       padRates.value = normalizePadRates([]);
+      taxKeywords.value = [];
     }
   } catch (error) {
     console.error(error);
@@ -937,13 +970,21 @@ async function loadBook(id) {
       groups: Array.isArray(data.groups) ? data.groups : [],
       overrides: Array.isArray(data.overrides) ? data.overrides : [],
       pad_rates: Array.isArray(data.pad_rates) ? data.pad_rates : [],
+      tax_keywords: Array.isArray(data.tax_keywords) ? data.tax_keywords : [],
     };
     padRates.value = normalizePadRates(data.pad_rates);
+    taxKeywords.value = (
+      Array.isArray(data.tax_keywords) ? data.tax_keywords : []
+    ).map((item) => ({
+      id: item.id,
+      keyword: item.keyword || '',
+      percent: Math.max(0, Number(item.percent) || 0),
+    }));
     if (
       String(data.book?.pricing_mode || '') === 'per_pad' &&
-      tab.value === 0
+      tab.value === 2
     ) {
-      tab.value = 2;
+      tab.value = 1;
     }
   } catch (error) {
     console.error(error);
@@ -1107,6 +1148,72 @@ async function savePadRates() {
   }
 }
 
+function openTaxKeywordDialog(item = null) {
+  editingTaxKeyword.value = item;
+  taxKeywordForm.keyword = item?.keyword || '';
+  taxKeywordForm.percent = Math.max(0, Number(item?.percent) || 0);
+  dialogTaxKeyword.value = true;
+}
+
+async function submitTaxKeyword() {
+  const keyword = String(taxKeywordForm.keyword || '').trim();
+  if (!keyword) return;
+  const percent = Math.max(0, Number(taxKeywordForm.percent) || 0);
+  const editing = editingTaxKeyword.value;
+  const snapshot = taxKeywords.value.map((item) => ({ ...item }));
+  if (editing) {
+    const index = taxKeywords.value.indexOf(editing);
+    if (index >= 0) {
+      taxKeywords.value.splice(index, 1, { ...editing, keyword, percent });
+    }
+  } else {
+    taxKeywords.value.push({ id: null, keyword, percent });
+  }
+  const ok = await saveTaxKeywords();
+  if (ok) {
+    dialogTaxKeyword.value = false;
+  } else {
+    taxKeywords.value = snapshot;
+  }
+}
+
+async function saveTaxKeywords() {
+  if (!selectedBookId.value) return false;
+  const keywords = taxKeywords.value
+    .map((item) => ({
+      keyword: String(item.keyword || '').trim(),
+      percent: Math.max(0, Number(item.percent) || 0),
+    }))
+    .filter((item) => item.keyword);
+  savingTaxKeywords.value = true;
+  try {
+    const { data } = await axios.put(
+      `${Url}/Quotation/PriceBook/${selectedBookId.value}/TaxKeywords`,
+      {
+        keywords,
+        created_by: localStorage.getItem('Username') || '',
+      }
+    );
+    const saved = Array.isArray(data.keywords) ? data.keywords : [];
+    bookData.value.tax_keywords = saved;
+    taxKeywords.value = saved.map((item) => ({
+      id: item.id,
+      keyword: item.keyword || '',
+      percent: Math.max(0, Number(item.percent) || 0),
+    }));
+    message.value = 'Đã cập nhật từ khoá nộp thuế';
+    snackbarSuccess.value = true;
+    return true;
+  } catch (error) {
+    errorMessage.value =
+      error.response?.data?.error || 'Lưu từ khoá nộp thuế thất bại';
+    snackbarFailed.value = true;
+    return false;
+  } finally {
+    savingTaxKeywords.value = false;
+  }
+}
+
 function openOverrideDialog() {
   overrideInitial.value = {};
   dialogOverride.value = true;
@@ -1194,6 +1301,14 @@ async function confirmDelete() {
         `${Url}/Quotation/PriceBook/Override/${target.item.id}`
       );
       message.value = 'Đã xoá giá MPN';
+    } else if (target.type === 'taxKeyword') {
+      taxKeywords.value = taxKeywords.value.filter(
+        (item) => item !== target.item
+      );
+      const ok = await saveTaxKeywords();
+      dialogDelete.value = false;
+      if (!ok) await loadBook(selectedBookId.value);
+      return;
     }
     dialogDelete.value = false;
     snackbarSuccess.value = true;

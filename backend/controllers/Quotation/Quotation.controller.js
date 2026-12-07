@@ -21,6 +21,10 @@ const {
   getComponentPriceTotal,
 } = require("../../services/Quotation/componentPriceTotals.service.js");
 const {
+  applyTaxToRows,
+  applyQuoteComponentTaxes,
+} = require("../../services/Quotation/componentTax.service.js");
+const {
   suggestPadProcess,
 } = require("../../services/Quotation/aiPadProcess.service.js");
 
@@ -270,9 +274,13 @@ async function getQuoteExportBundle(id) {
     `SELECT * FROM QuotationComponentImports WHERE quotation_id = ?`,
     [id],
   );
-  const componentPrices = await all(
+  const rawComponentPrices = await all(
     `SELECT * FROM QuotationComponentPrices WHERE quotation_id = ?`,
     [id],
+  );
+  const componentPrices = await applyQuoteComponentTaxes(
+    id,
+    rawComponentPrices || [],
   );
   const saleProfile = await getSaleProfile(bundle.quote.created_by);
   return {
@@ -637,7 +645,20 @@ module.exports = (io) => ({
         [id],
       );
 
-      res.json({ book, groups: [...groupMap.values()], overrides, pad_rates: padRates });
+      const taxKeywords = await all(
+        `SELECT * FROM PriceBookTaxKeywords
+         WHERE price_book_id = ?
+         ORDER BY LENGTH(keyword) DESC, id ASC`,
+        [id],
+      );
+
+      res.json({
+        book,
+        groups: [...groupMap.values()],
+        overrides,
+        pad_rates: padRates,
+        tax_keywords: taxKeywords,
+      });
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
@@ -739,6 +760,7 @@ module.exports = (io) => ({
         await run(`DELETE FROM PriceGroups WHERE price_book_id = ?`, [id]);
         await run(`DELETE FROM PriceBookMpnOverrides WHERE price_book_id = ?`, [id]);
         await run(`DELETE FROM PriceBookPadRates WHERE price_book_id = ?`, [id]);
+        await run(`DELETE FROM PriceBookTaxKeywords WHERE price_book_id = ?`, [id]);
         await run(`DELETE FROM PriceBooks WHERE id = ?`, [id]);
         await run("COMMIT");
       } catch (error) {
@@ -803,6 +825,66 @@ module.exports = (io) => ({
 
       await writeAudit("PriceBookPadRate", Number(id), "update", null, req.body, req.body?.created_by);
       res.json({ message: "Đã cập nhật giá pad" });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async upsertTaxKeywords(req, res) {
+    try {
+      const { id } = req.params;
+      const book = await get(`SELECT * FROM PriceBooks WHERE id = ?`, [id]);
+      if (!book) return res.status(404).json({ error: "Không tìm thấy bảng giá" });
+
+      const input = Array.isArray(req.body?.keywords) ? req.body.keywords : [];
+      const seen = new Set();
+      const keywords = [];
+      for (const item of input) {
+        const keyword = String(item?.keyword || "").trim();
+        if (!keyword) continue;
+        const dedupeKey = keyword.toLowerCase();
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+        keywords.push({
+          keyword,
+          percent: Math.max(0, toNumber(item?.percent)),
+        });
+      }
+
+      const now = nowIso();
+      await run("BEGIN");
+      try {
+        await run(`DELETE FROM PriceBookTaxKeywords WHERE price_book_id = ?`, [id]);
+        for (const item of keywords) {
+          await run(
+            `INSERT INTO PriceBookTaxKeywords
+             (price_book_id, keyword, percent, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?)`,
+            [id, item.keyword, item.percent, now, now],
+          );
+        }
+        await run("COMMIT");
+      } catch (error) {
+        await run("ROLLBACK");
+        throw error;
+      }
+
+      const rows = await all(
+        `SELECT * FROM PriceBookTaxKeywords
+         WHERE price_book_id = ?
+         ORDER BY LENGTH(keyword) DESC, id ASC`,
+        [id],
+      );
+
+      await writeAudit(
+        "PriceBookTaxKeyword",
+        Number(id),
+        "update",
+        null,
+        { keywords },
+        req.body?.created_by,
+      );
+      res.json({ keywords: rows, message: "Đã cập nhật từ khoá nộp thuế" });
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
@@ -1104,12 +1186,17 @@ module.exports = (io) => ({
          FROM Quotations q
          ORDER BY q.id DESC`,
       );
-      const [items, costLines, imports, prices] = await Promise.all([
-        all(`SELECT * FROM QuotationItems ORDER BY quotation_id, line_no, id`),
-        all(`SELECT * FROM QuotationCostLines ORDER BY quotation_id, id`),
-        all(`SELECT * FROM QuotationComponentImports`),
-        all(`SELECT * FROM QuotationComponentPrices`),
-      ]);
+      const [items, costLines, imports, prices, taxKeywords] =
+        await Promise.all([
+          all(`SELECT * FROM QuotationItems ORDER BY quotation_id, line_no, id`),
+          all(`SELECT * FROM QuotationCostLines ORDER BY quotation_id, id`),
+          all(`SELECT * FROM QuotationComponentImports`),
+          all(`SELECT * FROM QuotationComponentPrices`),
+          all(
+            `SELECT * FROM PriceBookTaxKeywords
+             ORDER BY LENGTH(keyword) DESC, id ASC`,
+          ),
+        ]);
       const groupByQuote = (list) => {
         const map = new Map();
         for (const row of list || []) {
@@ -1119,14 +1206,25 @@ module.exports = (io) => ({
         }
         return map;
       };
+      const taxKeywordMap = new Map();
+      for (const keyword of taxKeywords) {
+        const bookId = Number(keyword.price_book_id);
+        if (!taxKeywordMap.has(bookId)) taxKeywordMap.set(bookId, []);
+        taxKeywordMap.get(bookId).push(keyword);
+      }
       const itemMap = groupByQuote(items);
       const costLineMap = groupByQuote(costLines);
       const importMap = groupByQuote(imports);
       const priceMap = groupByQuote(prices);
       const result = rows.map((quote) => {
         const id = Number(quote.id);
-        const componentTotal = computeComponentTotal(
+        const taxedPrices = applyTaxToRows(
           priceMap.get(id) || [],
+          taxKeywordMap.get(Number(quote.price_book_id)) || [],
+          itemMap.get(id) || [],
+        );
+        const componentTotal = computeComponentTotal(
+          taxedPrices,
           importMap.get(id)?.[0] || null,
         );
         return {

@@ -29,6 +29,7 @@ module.exports = (io) => {
   router.put("/PriceBook/Edit/:id", requireAuthStrict, requireSession(), controller.updatePriceBook);
   router.delete("/PriceBook/Delete/:id", requireAuthStrict, requireSession(), controller.deletePriceBook);
   router.put("/PriceBook/:id/PadRates", requireAuthStrict, requireSession(), controller.upsertPadRates);
+  router.put("/PriceBook/:id/TaxKeywords", requireAuthStrict, requireSession(), controller.upsertTaxKeywords);
 
   router.post("/PriceBook/:id/Group", requireAuthStrict, requireSession(), controller.createGroup);
   router.put("/PriceBook/Group/:groupId", requireAuthStrict, requireSession(), controller.updateGroup);
