@@ -23,6 +23,7 @@ const {
   computeTotals,
 } = require("../../utils/quotationTotals.js");
 const {
+  applyPriceAdjustToRows,
   getComponentPriceTotal,
 } = require("../../services/Quotation/componentPriceTotals.service.js");
 const {
@@ -86,7 +87,8 @@ async function writeAudit(entity, entityId, action, before, after, username) {
 
 async function getQuote(quoteId) {
   return get(
-    `SELECT id, quote_no, project_name, customer_name, board_qty, status
+    `SELECT id, quote_no, project_name, customer_name, board_qty, status,
+            price_adjust_percent
      FROM Quotations WHERE id = ?`,
     [quoteId],
   );
@@ -1318,8 +1320,46 @@ module.exports = (io) => ({
         [rate, quoteId],
       );
       await recalculateQuoteTotals(quoteId);
+      await writeAudit(
+        "QuotationComponentPrice",
+        quoteId,
+        "exchange_rate_update",
+        { exchange_rate: Number(existing.exchange_rate) || 0 },
+        { exchange_rate: rate },
+        getCaller(req).username,
+      );
       if (io) io.emit("QuotationUpdate", { quotation_id: quoteId });
       res.json({ exchange_rate: rate });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  },
+
+  async updatePriceAdjust(req, res) {
+    try {
+      const quoteId = Number(req.params.id);
+      const quote = await getFullQuote(quoteId);
+      if (!quote) {
+        return res.status(404).json({ error: "Không tìm thấy báo giá" });
+      }
+      const raw = Number(req.body?.price_adjust_percent);
+      const percent = Number.isFinite(raw) ? Math.max(-100, raw) : 0;
+      const before = Number(quote.price_adjust_percent) || 0;
+      await run(
+        `UPDATE Quotations SET price_adjust_percent = ?, updated_at = ? WHERE id = ?`,
+        [percent, nowIso(), quoteId],
+      );
+      await recalculateQuoteTotals(quoteId);
+      await writeAudit(
+        "QuotationComponentPrice",
+        quoteId,
+        "price_adjust_update",
+        { price_adjust_percent: before },
+        { price_adjust_percent: percent },
+        getCaller(req).username,
+      );
+      if (io) io.emit("QuotationUpdate", { quotation_id: quoteId });
+      res.json({ price_adjust_percent: percent });
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
@@ -1384,7 +1424,10 @@ module.exports = (io) => ({
       const quote = await getQuote(quoteId);
       if (!quote) return res.status(404).json({ error: "Không tìm thấy báo giá" });
       const importRow = await getImportRow(quoteId);
-      const prices = await getPriceRows(quoteId);
+      const prices = applyPriceAdjustToRows(
+        await getPriceRows(quoteId),
+        quote.price_adjust_percent,
+      );
       if (!prices.length) {
         return res.status(400).json({ error: "Chưa có dữ liệu giá linh kiện" });
       }

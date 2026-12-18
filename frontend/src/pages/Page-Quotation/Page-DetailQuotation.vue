@@ -48,7 +48,7 @@
     </PageHeader>
 
     <v-card-text class="d-flex flex-column flex-grow-1" style="min-height: 0">
-      <v-row class="mb-3">
+      <!-- <v-row class="mb-3">
         <v-col cols="6" md="4">
           <CardStatistic
             title="Tổng tiền"
@@ -66,14 +66,14 @@
             color="info"
           />
         </v-col>
-        <!-- <v-col cols="6" md="3">
+        <v-col cols="6" md="3">
           <CardStatistic
             title="Trạng thái"
             :value="quote?.status || '—'"
             icon="mdi-progress-check"
             :color="statusColor(quote?.status)"
           />
-        </v-col> -->
+        </v-col>
         <v-col cols="6" md="4">
           <CardStatistic
             title="Dòng cần kiểm tra"
@@ -82,7 +82,7 @@
             color="warning"
           />
         </v-col>
-      </v-row>
+      </v-row> -->
 
       <v-card
         variant="elevated"
@@ -196,12 +196,20 @@
                             {{ quote?.contact_email || '—' }}
                           </div>
                         </v-col>
-                        <v-col cols="12" md="6">
+                        <v-col cols="12" md="3">
                           <div class="text-caption text-medium-emphasis">
                             Dự án
                           </div>
                           <div class="font-weight-medium">
                             {{ quote?.project_name || '—' }}
+                          </div>
+                        </v-col>
+                        <v-col cols="12" md="3">
+                          <div class="text-caption text-medium-emphasis">
+                            Số lượng board
+                          </div>
+                          <div class="font-weight-medium">
+                            {{ quote?.board_qty || '0' }}
                           </div>
                         </v-col>
                         <v-col cols="12" md="6">
@@ -347,11 +355,103 @@
                       </template>
                     </v-card-text>
                   </v-card>
+
+                  <v-card variant="outlined" class="rounded-xl mt-3">
+                    <v-card-text class="py-2 px-3">
+                      <div class="d-flex align-center flex-wrap ga-2">
+                        <v-icon size="16" color="warning">
+                          mdi-alert-outline
+                        </v-icon>
+                        <span class="text-caption">
+                          Thiếu giá linh kiện:
+                          <strong
+                            :class="
+                              componentStats.missing
+                                ? 'text-warning'
+                                : 'text-success'
+                            "
+                          >
+                            {{ componentStats.missing }}
+                          </strong>
+                        </span>
+                        <span class="text-caption">
+                          Thiếu giá pad:
+                          <strong
+                            :class="
+                              padStats.missing ? 'text-error' : 'text-success'
+                            "
+                          >
+                            {{ padStats.missing }}
+                          </strong>
+                        </span>
+                        <v-spacer />
+                        <v-btn
+                          v-if="componentStats.missing || padStats.missing"
+                          size="x-small"
+                          variant="text"
+                          color="primary"
+                          @click="tab = componentStats.missing ? 2 : 1"
+                        >
+                          Kiểm tra
+                        </v-btn>
+                        <v-chip
+                          v-else
+                          size="x-small"
+                          variant="tonal"
+                          color="success"
+                        >
+                          Đã đủ giá
+                        </v-chip>
+                      </div>
+                    </v-card-text>
+                  </v-card>
                 </v-col>
               </v-row>
             </v-window-item>
 
             <v-window-item :value="1">
+              <v-row dense class="mb-3">
+                <v-col cols="12" sm="6" md="3">
+                  <CardStatistic
+                    title="Tổng giá gia công / board"
+                    :value="formatMoney(itemsSubtotalPerBoard)"
+                    icon="mdi-cash-multiple"
+                    color="primary"
+                  />
+                </v-col>
+                <v-col cols="12" sm="6" md="3">
+                  <CardStatistic
+                    title="Số lượng đạt"
+                    :value="`${padStats.priced}/${padStats.total}`"
+                    :subtitle="
+                      padStats.total
+                        ? `Thiếu ${padStats.missing} dòng`
+                        : 'Không áp dụng'
+                    "
+                    icon="mdi-check-circle-outline"
+                    :color="padStats.missing ? 'warning' : 'success'"
+                  />
+                </v-col>
+                <v-col cols="12" sm="6" md="3">
+                  <CardStatistic
+                    title="Thiếu pad"
+                    :value="padStats.missing"
+                    subtitle="Linh kiện chưa đủ giá pad"
+                    icon="mdi-alert-outline"
+                    :color="padStats.missing ? 'error' : 'success'"
+                  />
+                </v-col>
+                <v-col cols="12" sm="6" md="3">
+                  <CardStatistic
+                    title="NRE Cost"
+                    :value="formatUsd(nreCostUsd)"
+                    :subtitle="formatMoney(nreVnd)"
+                    icon="mdi-cash-clock"
+                    color="info"
+                  />
+                </v-col>
+              </v-row>
+
               <AppDataTable
                 :headers="itemHeaders"
                 :items="items"
@@ -446,31 +546,69 @@
               <ComponentPricePanel
                 :quote-id="id"
                 :quote-no="quote?.quote_no || ''"
+                :pcb-cost="pcbCost"
                 @updated="onComponentPricesUpdated"
                 @totals="onComponentPriceTotals"
+                @pcb-cost-change="onPcbCostChange"
               />
             </v-window-item>
 
             <v-window-item :value="3">
-              <v-timeline v-if="audit.length" density="compact" side="end">
+              <div class="d-flex align-center flex-wrap ga-2 mb-4">
+                <template
+                  v-for="(stage, index) in auditStages"
+                  :key="stage.key"
+                >
+                  <v-chip
+                    size="small"
+                    :color="stage.reached ? 'success' : 'grey'"
+                    :variant="stage.reached ? 'tonal' : 'outlined'"
+                    :prepend-icon="
+                      stage.reached ? 'mdi-check-circle' : 'mdi-circle-outline'
+                    "
+                  >
+                    {{ stage.title }}
+                  </v-chip>
+                  <v-icon
+                    v-if="index < auditStages.length - 1"
+                    icon="mdi-chevron-right"
+                    size="16"
+                    color="grey"
+                  />
+                </template>
+              </div>
+
+              <v-timeline
+                v-if="auditTimeline.length"
+                density="compact"
+                side="end"
+              >
                 <v-timeline-item
-                  v-for="log in audit"
+                  v-for="log in auditTimeline"
                   :key="log.id"
-                  dot-color="primary"
+                  :dot-color="auditColor(log)"
+                  :icon="auditIcon(log)"
                   size="small"
                 >
-                  <div class="text-body-2">
-                    <strong>{{ actionLabel(log.action) }}</strong>
-                    <span class="text-medium-emphasis ms-2">{{
-                      log.username
-                    }}</span>
+                  <div class="d-flex align-center flex-wrap ga-2">
+                    <strong class="text-body-2">{{ auditLabel(log) }}</strong>
+                    <v-chip
+                      v-if="log.groupedCount > 1"
+                      size="x-small"
+                      variant="tonal"
+                      color="info"
+                    >
+                      ×{{ log.groupedCount }}
+                    </v-chip>
+                    <span class="text-caption text-medium-emphasis">
+                      {{ log.username || '—' }}
+                    </span>
+                    <v-spacer />
+                    <span class="text-caption text-medium-emphasis">
+                      {{ formatDateTime(log.created_at) }}
+                    </span>
                   </div>
-                  <div class="text-caption text-medium-emphasis">
-                    {{ formatDateTime(log.created_at) }}
-                  </div>
-                  <div v-if="auditDetail(log)" class="text-caption mt-1">
-                    {{ auditDetail(log) }}
-                  </div>
+                  <div class="text-caption mt-1">{{ auditSummary(log) }}</div>
                 </v-timeline-item>
               </v-timeline>
               <div v-else class="text-center text-medium-emphasis py-10">
@@ -561,9 +699,36 @@ function itemRowProps({ item }) {
   return Number(item.line_total || 0) === 0 ? { class: 'item-row-zero' } : {};
 }
 
-const reviewItems = computed(() =>
-  items.value.filter((item) => item.needs_review && !item.dnp)
-);
+const componentStats = computed(() => {
+  const stats = quote.value?.component_price_stats || {};
+  const total = Number(stats.total) || 0;
+  const priced = Number(stats.priced) || 0;
+  return {
+    total,
+    priced,
+    missing: Math.max(
+      0,
+      Number.isFinite(Number(stats.missing))
+        ? Number(stats.missing)
+        : total - priced
+    ),
+  };
+});
+
+const padStats = computed(() => {
+  const isPadQuote = String(quote.value?.pricing_mode || '') === 'per_pad';
+  const rows = items.value.filter(
+    (item) =>
+      Number(item.dnp) !== 1 &&
+      (isPadQuote || String(item.unit || '') === 'pad')
+  );
+  const missingRows = rows.filter((item) => !(Number(item.line_total) > 0));
+  return {
+    total: rows.length,
+    priced: rows.length - missingRows.length,
+    missing: missingRows.length,
+  };
+});
 
 const nreCostUsd = computed(() =>
   Math.max(0, Number(quote.value?.nre_cost_usd) || 0)
@@ -585,6 +750,11 @@ function displayLineTotal(item) {
 }
 const itemsSubtotal = computed(() =>
   items.value.reduce((sum, item) => sum + (Number(item.line_total) || 0), 0)
+);
+const itemsSubtotalPerBoard = computed(() =>
+  isBoardLayout.value
+    ? itemsSubtotal.value
+    : itemsSubtotal.value / boardQty.value
 );
 const pcbCost = computed(() =>
   costLines.value.reduce((sum, fee) => sum + (Number(fee.amount) || 0), 0)
@@ -613,7 +783,7 @@ const pricePerBoard = computed(() =>
 );
 
 function formatMoney(value) {
-  return `${new Intl.NumberFormat('en-US').format(Math.round(Number(value) || 0))} đ`;
+  return `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(value) || 0))} đ`;
 }
 
 function formatDate(value) {
@@ -641,33 +811,252 @@ function statusColor(status) {
   );
 }
 
-function actionLabel(action) {
+function parseAuditJson(value) {
+  if (!value) return {};
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function isComponentAudit(log) {
+  return log?.entity === 'QuotationComponentPrice';
+}
+
+const auditTimeline = computed(() => {
+  const result = [];
+  let componentGroup = null;
+  for (const log of audit.value || []) {
+    if (isComponentAudit(log)) {
+      if (!componentGroup) {
+        componentGroup = {
+          ...log,
+        action: 'component_prices',
+        sourceAction: log.action,
+        groupedCount: 1,
+        latestJson: log.after_json,
+      };
+    } else {
+      componentGroup.groupedCount += 1;
+    }
+    if (['exchange_rate_update', 'price_adjust_update'].includes(log.action)) {
+      componentGroup.sourceAction = log.action;
+      componentGroup.latestJson = log.after_json;
+    }
+    continue;
+    }
+    result.push(log);
+  }
+  if (componentGroup) result.push(componentGroup);
+  return result.sort((a, b) => Number(b.id) - Number(a.id));
+});
+
+const auditStages = computed(() => {
+  const logs = audit.value || [];
+  const status = String(quote.value?.status || 'Nháp');
+  return [
+    {
+      key: 'create',
+      title: 'Tạo báo giá',
+      reached:
+        logs.some(
+          (log) =>
+            !isComponentAudit(log) && ['create', 'clone'].includes(log.action)
+        ) || Boolean(quote.value),
+    },
+    {
+      key: 'prices',
+      title: 'Giá linh kiện',
+      reached: logs.some(isComponentAudit),
+    },
+    {
+      key: 'update',
+      title: 'Cập nhật / PCB',
+      reached: logs.some(
+        (log) =>
+          (!isComponentAudit(log) &&
+            ['update', 'update_info'].includes(log.action)) ||
+          (isComponentAudit(log) &&
+            ['exchange_rate_update', 'price_adjust_update'].includes(
+              log.action
+            ))
+      ),
+    },
+    {
+      key: 'done',
+      title: 'Chốt',
+      reached: ['Chấp nhận', 'Từ chối'].includes(status),
+    },
+  ];
+});
+
+function auditLabel(log) {
+  if (log.action === 'component_prices') return 'Giá linh kiện';
   return (
     {
       create: 'Tạo báo giá',
-      update: 'Cập nhật báo giá',
-      status: 'Đổi trạng thái',
       clone: 'Nhân bản',
-      delete: 'Xoá',
-    }[action] || action
+      update: 'Cập nhật báo giá / PCB',
+      update_info: 'Cập nhật thông tin',
+      status: 'Đổi trạng thái',
+      delete: 'Xoá báo giá',
+    }[log.action] || log.action
   );
 }
 
-function auditDetail(log) {
-  if (log.action === 'status') {
-    try {
-      const before = JSON.parse(log.before_json || '{}');
-      const after = JSON.parse(log.after_json || '{}');
-      return `${before.status || '?'} → ${after.status || '?'}`;
-    } catch {
-      return '';
-    }
+function auditColor(log) {
+  if (log.action === 'component_prices') {
+    return (
+      {
+        fetch_digikey_error: 'error',
+        delete: 'warning',
+        exchange_rate_update: 'primary',
+        price_adjust_update: 'info',
+      }[log.sourceAction] || 'info'
+    );
   }
-  return '';
+  return (
+    {
+      create: 'success',
+      clone: 'success',
+      update: 'primary',
+      update_info: 'primary',
+      status: 'warning',
+      delete: 'error',
+    }[log.action] || 'grey'
+  );
+}
+
+function auditIcon(log) {
+  if (log.action === 'component_prices') {
+    return (
+      {
+        fetch_digikey: 'mdi-cloud-download-outline',
+        fetch_digikey_error: 'mdi-alert-circle-outline',
+        import_manual: 'mdi-file-excel-outline',
+        manual_add: 'mdi-cash-plus',
+        manual_update: 'mdi-cash-edit',
+        exchange_rate_update: 'mdi-currency-usd',
+        price_adjust_update: 'mdi-percent-outline',
+        delete: 'mdi-delete-outline',
+      }[log.sourceAction] || 'mdi-cash-multiple'
+    );
+  }
+  return (
+    {
+      create: 'mdi-file-plus-outline',
+      clone: 'mdi-content-duplicate',
+      update: 'mdi-pencil-outline',
+      update_info: 'mdi-text-box-edit-outline',
+      status: 'mdi-progress-check',
+      delete: 'mdi-delete-outline',
+    }[log.action] || 'mdi-history'
+  );
+}
+
+function formatUsd(value) {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+}
+
+function auditCostTotal(value) {
+  return (Array.isArray(value) ? value : []).reduce(
+    (sum, fee) => sum + (Number(fee?.amount) || 0),
+    0
+  );
+}
+
+function componentAuditSummary(action, after, before) {
+  switch (action) {
+    case 'fetch_digikey': {
+      const text = `${Number(after.line_count) || 0} dòng · ${formatUsd(after.total_usd)}`;
+      return after.digikey_error
+        ? `${text} · DigiKey: ${after.digikey_error}`
+        : text;
+    }
+    case 'fetch_digikey_error':
+      return `Lỗi: ${after.error || '—'}`;
+    case 'import_manual':
+      return `${after.file || 'File'} · ${Number(after.line_count) || 0} dòng`;
+    case 'manual_add':
+      return `Thêm giá ${after.mpn || '—'} · ${formatUsd(after.unit_price_usd)}`;
+    case 'manual_update':
+      return `Sửa ${after.mpn || before.mpn || '—'} · ${formatUsd(before.unit_price_usd)} → ${formatUsd(after.unit_price_usd)}`;
+    case 'exchange_rate_update':
+      return `1 USD = ${formatMoney(after.exchange_rate)}`;
+    case 'price_adjust_update':
+      return `Điều chỉnh đơn giá ${Number(after.price_adjust_percent) > 0 ? '+' : ''}${Number(after.price_adjust_percent) || 0}%`;
+    case 'delete':
+      return `Đã xoá dữ liệu giá linh kiện${Number(before.line_count) ? ` · ${before.line_count} dòng` : ''}`;
+    default:
+      return 'Cập nhật giá linh kiện';
+  }
+}
+
+function auditSummary(log) {
+  const before = parseAuditJson(log.before_json);
+  const after =
+    log.action === 'component_prices' && log.latestJson
+      ? parseAuditJson(log.latestJson)
+      : parseAuditJson(log.after_json);
+  if (log.action === 'component_prices') {
+    const text = componentAuditSummary(log.sourceAction, after, before);
+    return log.groupedCount > 1 ? `${text} · ${log.groupedCount} lần` : text;
+  }
+  switch (log.action) {
+    case 'create':
+      return `Số board ${Number(after.board_qty) || 1} · ${Array.isArray(after.items) ? after.items.length : 0} dòng BOM`;
+    case 'clone':
+      return `Mã mới: ${after.quote_no || '—'}`;
+    case 'update': {
+      const beforePcb = auditCostTotal(before.cost_lines);
+      const afterPcb = auditCostTotal(after.cost_lines);
+      if (beforePcb !== afterPcb) {
+        return `PCB: ${formatMoney(beforePcb)} → ${formatMoney(afterPcb)}`;
+      }
+      return `Tổng: ${formatMoney(after.total || before.total)}`;
+    }
+    case 'update_info':
+      return `${after.customer_name || before.customer_name || '—'} · ${after.project_name || before.project_name || '—'}`;
+    case 'status':
+      return `${before.status || '?'} → ${after.status || '?'}`;
+    case 'delete':
+      return `Xoá ${before.quote_no || 'báo giá'}`;
+    default:
+      return '—';
+  }
 }
 
 function onComponentPriceTotals(totals) {
   componentPriceTotalVnd.value = Number(totals?.total_vnd) || 0;
+}
+
+async function onPcbCostChange(amount) {
+  if (!costLines.value.length) {
+    costLines.value = [{ name: 'PCB', amount: 0, fixed: true }];
+  }
+  costLines.value[0].amount = Math.max(0, Math.round(Number(amount) || 0));
+  try {
+    await axios.put(`${Url}/Quotation/Quotes/${id}`, {
+      ...quote.value,
+      items: items.value,
+      cost_lines: costLines.value,
+      created_by: localStorage.getItem('Username') || '',
+    });
+    message.value = 'Đã cập nhật giá PCB';
+    snackbarSuccess.value = true;
+    await loadQuote();
+  } catch (error) {
+    errorMessage.value =
+      error.response?.data?.error || 'Cập nhật giá PCB thất bại';
+    snackbarFailed.value = true;
+  }
 }
 
 async function onComponentPricesUpdated(data) {

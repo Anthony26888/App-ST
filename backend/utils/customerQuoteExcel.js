@@ -266,9 +266,10 @@ function buildPl1Data(bundle) {
     if (!isMyListsPriceRow(p)) continue;
     const mpn = normalizeMpn(p.mpn || "");
     if (mpn && !priceMap.has(mpn)) {
-      const qtyReq = toNumber(p.quantity_requested) || 1;
+      const qty = toNumber(p.quantity_requested) || 0;
       const extUsd = toNumber(p.extended_price_usd) || 0;
-      const unitUsd = qtyReq > 0 ? extUsd / qtyReq : toNumber(p.unit_price_usd) || 0;
+      const unitUsd =
+        toNumber(p.unit_price_usd) || (qty > 0 ? extUsd / qty : 0);
       priceMap.set(mpn, {
         manufacturer: p.manufacturer || "",
         unitUsd,
@@ -319,18 +320,15 @@ function buildPl1Data(bundle) {
     const priceInfo = priceMap.get(g.mpn);
     const mfr1 = g.manufacturer || (priceInfo ? priceInfo.manufacturer : "");
     const unitUsd = priceInfo ? priceInfo.unitUsd : 0;
-    const extendedUsd = priceInfo ? priceInfo.extendedUsd || 0 : 0;
-    const hasDigiKeyPrice = (extendedUsd > 0 || unitUsd > 0) && exchangeRate > 0;
+    const hasDigiKeyPrice = unitUsd > 0 && exchangeRate > 0;
 
     let lineTotal;
     let unitVnd;
     if (hasDigiKeyPrice) {
-      lineTotal = Math.round(
-        (extendedUsd > 0 ? extendedUsd : g.qtyPerBoard * unitUsd) * exchangeRate,
-      );
-      unitVnd = g.qtyPerBoard > 0 ? lineTotal / g.qtyPerBoard : unitUsd * exchangeRate;
+      unitVnd = unitUsd * exchangeRate;
+      lineTotal = unitVnd * g.qtyPerBoard;
     } else {
-      lineTotal = Math.round(g.storedLineTotalPerBoard);
+      lineTotal = g.storedLineTotalPerBoard;
       unitVnd = g.qtyPerBoard > 0 ? lineTotal / g.qtyPerBoard : 0;
     }
     vtlkTotal += lineTotal;
@@ -358,10 +356,13 @@ function buildPl1Data(bundle) {
     if (!mpn || groups.has(mpn) || customSeen.has(mpn)) continue;
     customSeen.add(mpn);
     const qtyPerBoard = Math.max(1, toNumber(p.quantity_requested) || 1);
-    const extendedUsd = Math.max(0, toNumber(p.extended_price_usd));
-    const lineTotal =
-      exchangeRate > 0 ? Math.round(extendedUsd * exchangeRate) : 0;
-    const unitVnd = qtyPerBoard > 0 ? lineTotal / qtyPerBoard : 0;
+    const unitUsd =
+      toNumber(p.unit_price_usd) ||
+      (qtyPerBoard > 0
+        ? Math.max(0, toNumber(p.extended_price_usd)) / qtyPerBoard
+        : 0);
+    const unitVnd = unitUsd * exchangeRate;
+    const lineTotal = unitVnd * qtyPerBoard;
     vtlkTotal += lineTotal;
     rows.push({
       chungLoai: "",
@@ -729,12 +730,10 @@ async function buildCustomerQuoteWorkbook(bundles) {
     );
     const componentTotalVnd =
       componentExchangeRate > 0
-        ? Math.round(
-            (b.component_prices || []).reduce(
-              (sum, p) => sum + Math.max(0, toNumber(p.extended_price_usd)),
-              0,
-            ) * componentExchangeRate,
-          )
+        ? (b.component_prices || []).reduce(
+            (sum, p) => sum + Math.max(0, toNumber(p.extended_price_usd)),
+            0,
+          ) * componentExchangeRate
         : 0;
     const boardVtlk = componentTotalVnd;
     const legacyVtlk = componentTotalVnd > 0 ? componentTotalVnd : pl1.vtlkTotal;

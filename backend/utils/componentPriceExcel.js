@@ -32,7 +32,7 @@ function formatDate(value) {
 }
 
 function money(value) {
-  return Math.round((Number(value) || 0) * 100) / 100;
+  return Number(value) || 0;
 }
 
 function warningsText(value) {
@@ -293,8 +293,8 @@ async function buildComponentPriceWorkbook(quote, importRow, prices) {
       const right = [13, 14].includes(col);
       styleCell(cell, center ? "center" : right ? "right" : "left");
     });
-    line.getCell(13).numFmt = "$#,##0.0000";
-    line.getCell(14).numFmt = "$#,##0.00";
+    line.getCell(13).numFmt = "$#,##0.##########";
+    line.getCell(14).numFmt = "$#,##0.##########";
   });
 
   await attachImages(wb, ws, prices || []);

@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, markRaw, ref } from "vue";
 import * as XLSX from "xlsx";
 
 const EMPTY_MAPPING = {
@@ -32,22 +32,65 @@ function cell(row, index) {
   return value == null ? "" : String(value).trim();
 }
 
+function sheetRows(worksheet) {
+  return XLSX.utils.sheet_to_json(worksheet, {
+    header: 1,
+    defval: "",
+    blankrows: true,
+    raw: false,
+  });
+}
+
+function columnOptionsFor(file) {
+  const row = file?.rawRows?.[file?.headerRow] || [];
+  return row.map((value, index) => ({
+    title: value ? String(value) : `Cột ${index + 1}`,
+    value: index,
+  }));
+}
+
+function autoMapFor(file) {
+  const options = columnOptionsFor(file);
+  const used = new Set();
+  const next = { ...EMPTY_MAPPING };
+  const assign = (field, regex) => {
+    const value = findHeader(options, regex, used);
+    if (value !== "") {
+      next[field] = value;
+      used.add(value);
+    }
+  };
+
+  assign("designator", /designator|reference|ref\b|vị trí|vi tri/i);
+  assign("mpn2", /mpn\W*2|part\s*(number|no)\W*2/i);
+  assign("mpn3", /mpn\W*3|part\s*(number|no)\W*3/i);
+  assign("mpn", /mpn|part\s*(number|no|#)|partnumber|comment/i);
+  assign("description", /description|desc|mô tả|mo ta/i);
+  assign("quantity", /qty|quantity|số lượng|so luong/i);
+  assign("package", /package|footprint|case\b|vỏ|vo\b/i);
+  assign("note", /note|remark|ghi chú|ghi chu/i);
+  assign("manufacturer", /^manufacturer$|^mfr$|^brand$|hãng|hang\b/i);
+
+  if (next.mpn === "" && next.description === "") {
+    if (options[0]) next.designator = 0;
+    if (options[1]) next.mpn = 1;
+    if (options[2]) next.description = 2;
+    if (options[4]) next.quantity = 4;
+  }
+
+  file.mapping = next;
+}
+
 export function useMultiBomImport() {
   const files = ref([]);
+  const pendingUploads = ref([]);
   const error = ref("");
 
   const hasFiles = computed(() => files.value.length > 0);
   const totalLines = computed(() =>
     files.value.reduce((sum, file) => sum + buildLines(file).length, 0),
   );
-
-  function columnOptionsFor(file) {
-    const row = file?.rawRows?.[file?.headerRow] || [];
-    return row.map((value, index) => ({
-      title: value ? String(value) : `Cột ${index + 1}`,
-      value: index,
-    }));
-  }
+  const hasPending = computed(() => pendingUploads.value.length > 0);
 
   function rowOptionsFor(file) {
     const max = Math.max(0, Math.min(20, (file?.rawRows?.length || 0) - 1));
@@ -57,54 +100,17 @@ export function useMultiBomImport() {
     }));
   }
 
-  function autoMapFor(file) {
-    const options = columnOptionsFor(file);
-    const used = new Set();
-    const next = { ...EMPTY_MAPPING };
-    const assign = (field, regex) => {
-      const value = findHeader(options, regex, used);
-      if (value !== "") {
-        next[field] = value;
-        used.add(value);
-      }
-    };
-
-    assign("designator", /designator|reference|ref\b|vị trí|vi tri/i);
-    assign("mpn2", /mpn\W*2|part\s*(number|no)\W*2/i);
-    assign("mpn3", /mpn\W*3|part\s*(number|no)\W*3/i);
-    assign("mpn", /mpn|part\s*(number|no|#)|partnumber|comment/i);
-    assign("description", /description|desc|mô tả|mo ta/i);
-    assign("quantity", /qty|quantity|số lượng|so luong/i);
-    assign("package", /package|footprint|case\b|vỏ|vo\b/i);
-    assign("note", /note|remark|ghi chú|ghi chu/i);
-    assign("manufacturer", /^manufacturer$|^mfr$|^brand$|hãng|hang\b/i);
-
-    if (next.mpn === "" && next.description === "") {
-      if (options[0]) next.designator = 0;
-      if (options[1]) next.mpn = 1;
-      if (options[2]) next.description = 2;
-      if (options[4]) next.quantity = 4;
-    }
-
-    file.mapping = next;
-  }
-
-  async function parseFile(file) {
-    const buffer = await file.arrayBuffer();
-    const workbook = XLSX.read(buffer, { type: "array" });
-    const sheetName = workbook.SheetNames[0];
-    const worksheet = workbook.Sheets[sheetName];
-    const rows = XLSX.utils.sheet_to_json(worksheet, {
-      header: 1,
-      defval: "",
-      blankrows: true,
-      raw: false,
-    });
+  function buildEntryFromSheet(file, sheetName, boardQty) {
+    const worksheet = file.workbook.Sheets[sheetName];
+    if (!worksheet) return null;
+    const rows = sheetRows(worksheet);
     const entry = {
       id: nextId++,
-      name: file.name,
+      name: `${file.fileName} — ${sheetName}`,
+      fileName: file.fileName,
+      sheetName,
       size: file.size,
-      board_qty: 1,
+      board_qty: Math.max(1, Number(boardQty) || 1),
       rawRows: rows,
       headerRow: 0,
       mapping: { ...EMPTY_MAPPING },
@@ -123,8 +129,24 @@ export function useMultiBomImport() {
         continue;
       }
       try {
-        const entry = await parseFile(file);
-        files.value.push(entry);
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(buffer, { type: "array" });
+        const sheets = workbook.SheetNames.map((name) => {
+          const rows = sheetRows(workbook.Sheets[name]);
+          return {
+            name,
+            selected: true,
+            boardQty: 1,
+            lineCount: Math.max(0, rows.length - 1),
+          };
+        });
+        pendingUploads.value.push({
+          key: nextId++,
+          fileName: file.name,
+          size: file.size,
+          workbook: markRaw(workbook),
+          sheets,
+        });
       } catch (err) {
         console.error("Đọc BOM lỗi:", err);
         error.value = `Không đọc được file ${file.name}.`;
@@ -134,6 +156,21 @@ export function useMultiBomImport() {
 
   function removeFile(id) {
     files.value = files.value.filter((file) => file.id !== id);
+  }
+
+  function cancelPending() {
+    pendingUploads.value = [];
+  }
+
+  function confirmPending() {
+    for (const pending of pendingUploads.value) {
+      for (const sheet of pending.sheets) {
+        if (!sheet.selected) continue;
+        const entry = buildEntryFromSheet(pending, sheet.name, sheet.boardQty);
+        if (entry) files.value.push(entry);
+      }
+    }
+    pendingUploads.value = [];
   }
 
   function changeHeaderRow(file, value) {
@@ -193,13 +230,16 @@ export function useMultiBomImport() {
 
   function reset() {
     files.value = [];
+    pendingUploads.value = [];
     error.value = "";
   }
 
   return {
     files,
+    pendingUploads,
     error,
     hasFiles,
+    hasPending,
     totalLines,
     columnOptionsFor,
     rowOptionsFor,
@@ -210,6 +250,8 @@ export function useMultiBomImport() {
     previewLines,
     validate,
     payload,
+    confirmPending,
+    cancelPending,
     reset,
   };
 }

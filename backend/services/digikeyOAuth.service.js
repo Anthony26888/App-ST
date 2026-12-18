@@ -236,12 +236,19 @@ async function exchangeCode(code, redirectUri) {
   return data;
 }
 
+function resolveTokenOwner(username) {
+  const owner = String(process.env.DIGIKEY_OAUTH_OWNER || "").trim();
+  return owner || String(username || "").trim();
+}
+
 async function getRow(username) {
-  return get(`SELECT * FROM DigiKeyOAuthTokens WHERE username = ?`, [username]);
+  return get(`SELECT * FROM DigiKeyOAuthTokens WHERE username = ?`, [
+    resolveTokenOwner(username),
+  ]);
 }
 
 async function withRefreshLock(username, fn) {
-  const key = String(username || "");
+  const key = resolveTokenOwner(username);
   const previous = refreshLocks.get(key) || Promise.resolve();
   let release;
   const current = new Promise((resolve) => {
@@ -260,7 +267,8 @@ async function withRefreshLock(username, fn) {
 
 async function refreshAccessToken(username, force = false) {
   return withRefreshLock(username, async () => {
-    const row = await getRow(username);
+    const owner = resolveTokenOwner(username);
+    const row = await getRow(owner);
     if (!row) {
       const error = new Error(
         "Chưa kết nối DigiKey. Vào Cài đặt để kết nối.",
@@ -282,7 +290,7 @@ async function refreshAccessToken(username, force = false) {
       await run(
         `UPDATE DigiKeyOAuthTokens
          SET needs_reconnect = 1, updated_at = ? WHERE username = ?`,
-        [nowIso(), username],
+        [nowIso(), owner],
       );
       const error = new Error(
         "DigiKey cần kết nối lại. Vào Cài đặt để kết nối lại tài khoản.",
@@ -297,15 +305,15 @@ async function refreshAccessToken(username, force = false) {
         refresh_token: refreshToken,
       });
       if (!data.refresh_token) data.refresh_token = refreshToken;
-      return await saveTokens(username, data, row);
+      return await saveTokens(owner, data, row);
     } catch (error) {
       if (error.code === "invalid_grant" || error.status === 400) {
         await run(
           `UPDATE DigiKeyOAuthTokens
            SET needs_reconnect = 1, updated_at = ? WHERE username = ?`,
-          [nowIso(), username],
-        );
-      }
+           [nowIso(), owner],
+         );
+       }
       const wrapped = new Error(
         error.code === "invalid_grant"
           ? "DigiKey cần kết nối lại. Vào Cài đặt để kết nối lại tài khoản."
@@ -323,7 +331,8 @@ async function getValidAccessToken(username) {
 
 async function getStatus(username) {
   const config = getConfig();
-  const row = await getRow(username);
+  const owner = resolveTokenOwner(username);
+  const row = await getRow(owner);
   return {
     configured: isConfigured(),
     account_id: config.accountId || row?.account_id || "",
@@ -337,11 +346,27 @@ async function getStatus(username) {
     expires_at: row?.expires_at ? Number(row.expires_at) : null,
     updated_at: row?.updated_at || null,
     has_refresh_token: !!row?.refresh_token_enc,
+    token_owner: owner,
+    shared: owner !== String(username || "").trim(),
   };
 }
 
 async function disconnect(username) {
-  await run(`DELETE FROM DigiKeyOAuthTokens WHERE username = ?`, [username]);
+  const owner = resolveTokenOwner(username);
+  const caller = String(username || "").trim();
+  if (owner !== caller) {
+    const user = await get(`SELECT Level FROM Users WHERE Username = ?`, [
+      caller,
+    ]);
+    if (String(user?.Level || "") !== "Admin") {
+      const error = new Error(
+        "Token DigiKey dùng chung, chỉ Admin được ngắt kết nối.",
+      );
+      error.code = "DIGIKEY_SHARED_TOKEN";
+      throw error;
+    }
+  }
+  await run(`DELETE FROM DigiKeyOAuthTokens WHERE username = ?`, [owner]);
   return { connected: false };
 }
 
@@ -356,4 +381,5 @@ module.exports = {
   getValidAccessToken,
   getStatus,
   disconnect,
+  resolveTokenOwner,
 };

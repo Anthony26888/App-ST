@@ -838,6 +838,7 @@ db.serialize(() => {
       nre_cost_usd REAL DEFAULT 0,
       nre_exchange_rate REAL DEFAULT 0,
       extra_cost_percent REAL DEFAULT 0,
+      price_adjust_percent REAL DEFAULT 0,
       total REAL DEFAULT 0,
       note TEXT,
       created_by TEXT,
@@ -1161,6 +1162,7 @@ db.serialize(() => {
   db.run(`ALTER TABLE Quotations ADD COLUMN nre_cost_usd REAL DEFAULT 0`, () => {});
   db.run(`ALTER TABLE Quotations ADD COLUMN nre_exchange_rate REAL DEFAULT 0`, () => {});
   db.run(`ALTER TABLE Quotations ADD COLUMN extra_cost_percent REAL DEFAULT 0`, () => {});
+  db.run(`ALTER TABLE Quotations ADD COLUMN price_adjust_percent REAL DEFAULT 0`, () => {});
 
   db.run(`
     CREATE TABLE IF NOT EXISTS QuotationSaleSettings (

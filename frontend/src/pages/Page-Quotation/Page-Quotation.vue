@@ -48,8 +48,9 @@
         class="rounded-xl border app-card-fill"
       >
         <v-card-title class="d-flex align-center flex-wrap ga-2 pe-2">
-          <ButtonAdd @add="goCreate" />
+          <ButtonAdd v-if="isAdminOrSale" @add="goCreate" />
           <v-btn
+            v-if="isAdminOrSale"
             variant="tonal"
             color="secondary"
             prepend-icon="mdi-tag-multiple-outline"
@@ -59,6 +60,7 @@
             Bảng giá mẫu
           </v-btn>
           <v-btn
+            v-if="isAdminOrSale"
             variant="tonal"
             color="primary"
             prepend-icon="mdi-account-cog-outline"
@@ -456,6 +458,10 @@ import SnackbarFailed from '@/components/Snackbar-Failed.vue';
 
 const Url = import.meta.env.VITE_API_URL;
 const router = useRouter();
+const levelUser = localStorage.getItem('LevelUser');
+const isAdminOrSale = computed(() =>
+  ['Admin', 'Quản lý kinh doanh'].includes(levelUser)
+);
 
 const quotes = ref([]);
 const search = ref('');

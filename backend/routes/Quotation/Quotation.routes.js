@@ -109,6 +109,12 @@ module.exports = (io) => {
     requireSession(),
     componentPriceController.updateExchangeRate,
   );
+  router.put(
+    "/Quotes/:id/ComponentPrices/PriceAdjust",
+    requireAuthStrict,
+    requireSession(),
+    componentPriceController.updatePriceAdjust,
+  );
   router.delete(
     "/Quotes/:id/ComponentPrices",
     requireAuthStrict,

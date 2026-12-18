@@ -78,6 +78,68 @@
                 @update:modelValue="onFilesSelected"
               />
 
+              <BaseDialog
+                v-model="showSheetDialog"
+                width="720"
+                icon="mdi-microsoft-excel"
+                title="Chọn sheet và số lượng board"
+                @update:model-value="handleSheetDialogClose"
+              >
+                <div
+                  v-for="upload in pendingUploads"
+                  :key="upload.key"
+                  class="mb-4"
+                >
+                  <div class="text-subtitle-2 font-weight-bold mb-2">
+                    {{ upload.fileName }}
+                  </div>
+                  <v-sheet border rounded class="pa-3">
+                    <v-row
+                      v-for="sheet in upload.sheets"
+                      :key="sheet.name"
+                      align="center"
+                      dense
+                    >
+                      <v-col cols="12" sm="6">
+                        <v-checkbox
+                          v-model="sheet.selected"
+                          :label="sheet.name"
+                          density="compact"
+                          hide-details
+                        />
+                      </v-col>
+                      <v-col cols="6" sm="4">
+                        <v-text-field
+                          v-model.number="sheet.boardQty"
+                          type="number"
+                          min="1"
+                          label="SL board"
+                          variant="outlined"
+                          density="compact"
+                          hide-details
+                        />
+                      </v-col>
+                      <v-col
+                        cols="12"
+                        sm="2"
+                        class="text-caption text-medium-emphasis"
+                      >
+                        {{ sheet.lineCount }} dòng
+                      </v-col>
+                    </v-row>
+                  </v-sheet>
+                </div>
+                <template #actions>
+                  <ButtonCancel @cancel="cancelPending" />
+                  <v-spacer />
+                  <ButtonSave
+                    :label="`Thêm ${selectedSheetCount} sheet`"
+                    :disabled="!selectedSheetCount"
+                    @save="confirmSheets"
+                  />
+                </template>
+              </BaseDialog>
+
               <v-alert
                 v-if="importError"
                 type="error"
@@ -90,7 +152,7 @@
 
               <div v-if="hasFiles" class="d-flex align-center ga-2 mt-3 mb-2">
                 <v-chip color="primary" variant="tonal" size="small">
-                  {{ files.length }} file
+                  {{ files.length }} sheet
                 </v-chip>
                 <v-chip color="info" variant="tonal" size="small">
                   {{ totalLines }} dòng
@@ -371,6 +433,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import axios from 'axios';
 import { useRouter } from 'vue-router';
 import PageHeader from '@/components/Page-Header.vue';
+import BaseDialog from '@/components/BaseDialog.vue';
+import ButtonCancel from '@/components/Button-Cancel.vue';
+import ButtonSave from '@/components/Button-Save.vue';
 import AppDataTable from '@/components/App-DataTable.vue';
 import SnackbarSuccess from '@/components/Snackbar-Success.vue';
 import SnackbarFailed from '@/components/Snackbar-Failed.vue';
@@ -394,6 +459,7 @@ const form = ref({
 });
 const activeSource = ref('bom');
 const bomFileInput = ref([]);
+const showSheetDialog = ref(false);
 const previewRows = ref([]);
 const previewSummary = ref({ total_qty: 0 });
 const previewSearch = ref('');
@@ -414,8 +480,10 @@ const selectedQuoteIds = ref([]);
 
 const {
   files,
+  pendingUploads,
   error: importError,
   hasFiles,
+  hasPending,
   totalLines,
   columnOptionsFor,
   rowOptionsFor,
@@ -426,7 +494,17 @@ const {
   previewLines,
   validate,
   payload,
+  confirmPending,
+  cancelPending,
 } = useMultiBomImport();
+
+const selectedSheetCount = computed(() =>
+  pendingUploads.value.reduce(
+    (sum, upload) =>
+      sum + upload.sheets.filter((sheet) => sheet.selected).length,
+    0
+  )
+);
 
 const mappingFields = [
   { key: 'mpn', label: 'MPN' },
@@ -475,6 +553,10 @@ watch(selectedCustomer, () => {
   selectedQuoteIds.value = [];
 });
 
+watch(hasPending, (value) => {
+  showSheetDialog.value = value;
+});
+
 async function loadQuotes() {
   try {
     const { data } = await axios.get(`${Url}/Quotation/Quotes`);
@@ -493,6 +575,20 @@ async function onFilesSelected(selected) {
   if (!selected?.length) return;
   await addFiles(selected);
   bomFileInput.value = [];
+}
+
+function confirmSheets() {
+  const count = selectedSheetCount.value;
+  confirmPending();
+  if (count) {
+    message.value = `Đã thêm ${count} sheet BOM`;
+    snackbarSuccess.value = true;
+  }
+}
+
+function handleSheetDialogClose(value) {
+  showSheetDialog.value = value;
+  if (!value && hasPending.value) cancelPending();
 }
 
 async function consolidateBom() {

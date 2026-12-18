@@ -323,9 +323,11 @@
                 v-if="draftId"
                 :quote-id="draftId"
                 :quote-no="draftQuoteNo"
+                :pcb-cost="pcbCost"
                 @updated="onComponentPricesUpdated"
                 @totals="onComponentPriceTotals"
                 @draft-expired="onDraftExpired"
+                @pcb-cost-change="onPcbCostChange"
               />
               <v-alert v-else type="info" variant="tonal" density="compact">
                 Đang chuẩn bị báo giá nháp để lấy giá linh kiện...
@@ -859,47 +861,6 @@
                         >
                           {{ reviewCount }} dòng cần kiểm tra lại.
                         </v-alert>
-                      </v-card-text>
-                    </v-card>
-
-                    <v-card variant="outlined" class="rounded-xl">
-                      <v-card-title class="text-subtitle-1 py-3">
-                        <v-icon start size="18" color="secondary"
-                          >mdi-receipt-text-outline</v-icon
-                        >
-                        Phí khác
-                      </v-card-title>
-                      <v-card-text class="pt-0">
-                        <div
-                          v-for="(fee, index) in costLines"
-                          :key="index"
-                          class="d-flex align-center ga-2"
-                        >
-                          <v-text-field
-                            v-model="fee.name"
-                            density="compact"
-                            variant="outlined"
-                            hide-details
-                            readonly
-                          />
-                          <v-number-input
-                            :model-value="fee.amount"
-                            :min="0"
-                            :reverse="false"
-                            control-variant="stacked"
-                            :hideInput="false"
-                            :inset="false"
-                            variant="outlined"
-                            density="compact"
-                            hide-details
-                            label="Số tiền PCB"
-                            style="max-width: 200px"
-                            @update:model-value="
-                              onCostAmountInput(index, $event)
-                            "
-                            @blur="commitCostAmount(index)"
-                          />
-                        </div>
                       </v-card-text>
                     </v-card>
                   </div>
@@ -2251,20 +2212,12 @@ async function persistDraft() {
   return draftPersistPromise;
 }
 
-function scheduleDraftPersist() {
-  if (!draftId.value) return;
-  if (draftPersistTimer) window.clearTimeout(draftPersistTimer);
-  draftPersistTimer = window.setTimeout(() => {
-    draftPersistTimer = null;
-    persistDraft();
-  }, 600);
-}
-
-function onCostAmountInput(index, value) {
-  const fee = costLines.value[index];
-  if (!fee) return;
-  fee.amount = Math.max(0, Number(value) || 0);
-  scheduleDraftPersist();
+async function onPcbCostChange(amount) {
+  if (!costLines.value.length) {
+    costLines.value = [{ name: 'PCB', amount: 0, fixed: true }];
+  }
+  costLines.value[0].amount = Math.max(0, Number(amount) || 0);
+  await commitCostAmount(0);
 }
 
 async function commitCostAmount(index) {

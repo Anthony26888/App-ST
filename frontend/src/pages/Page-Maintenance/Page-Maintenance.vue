@@ -1,8 +1,6 @@
 <template lang="">
   <v-card variant="text" class="app-page">
-    <PageHeader
-      :crumbs="[{ title: 'Bảo trì' }]"
-    />
+    <PageHeader :crumbs="[{ title: 'Bảo trì' }]" />
     <v-card-title class="mb-3">
       <v-row>
         <v-col cols="6" md="4">
@@ -36,7 +34,11 @@
       </v-row>
     </v-card-title>
     <v-card-text class="d-flex flex-column flex-grow-1" style="min-height: 0">
-      <v-card variant="elevated" elevation="0" class="rounded-xl border app-card-fill">
+      <v-card
+        variant="elevated"
+        elevation="0"
+        class="rounded-xl border app-card-fill"
+      >
         <v-card-title class="d-flex align-center flex-wrap ga-2 pe-2">
           <v-btn
             prepend-icon="mdi mdi-plus"
@@ -98,17 +100,17 @@
                 location="top left"
                 :color="
                   getSchedules(internalItem.raw).filter(
-                    (p) => p.Status === 'Cần bảo trì',
+                    (p) => p.Status === 'Cần bảo trì'
                   ).length > 0
                     ? 'error'
                     : 'grey'
                 "
                 :content="
                   getSchedules(internalItem.raw).filter(
-                    (p) => p.Status === 'Cần bảo trì',
+                    (p) => p.Status === 'Cần bảo trì'
                   ).length > 0
                     ? getSchedules(internalItem.raw).filter(
-                        (p) => p.Status === 'Cần bảo trì',
+                        (p) => p.Status === 'Cần bảo trì'
                       ).length
                     : 0
                 "
@@ -283,12 +285,13 @@
               <div class="text-center pt-2">
                 <v-pagination
                   v-model="page"
-                  :length="Math.max(1, Math.ceil(machine.length / itemsPerPage))"
+                  :length="
+                    Math.max(1, Math.ceil(machine.length / itemsPerPage))
+                  "
                 ></v-pagination>
               </div>
             </template>
           </AppDataTable>
-
         </v-card-text>
       </v-card>
     </v-card-text>
@@ -365,8 +368,7 @@
       <ButtonDelete @delete="DialogRemove = true" />
       <v-spacer></v-spacer>
       <ButtonCancel @cancel="DialogEdit = false" />
-      <ButtonSave
-      :disabled="DialogLoading" @save="SaveEdit()" class="ms-2" />
+      <ButtonSave :disabled="DialogLoading" @save="SaveEdit()" class="ms-2" />
     </template>
   </BaseDialog>
 
@@ -446,14 +448,16 @@
     </v-row>
     <template #actions>
       <ButtonCancel @cancel="DialogAdd = false" />
-      <ButtonSave
-      :disabled="DialogLoading" @save="SaveAdd()" />
+      <ButtonSave :disabled="DialogLoading" @save="SaveAdd()" />
     </template>
   </BaseDialog>
 
   <!-- Lightbox xem ảnh thiết bị -->
   <v-dialog
-    :fullscreen="$vuetify.display.mdAndDown" v-model="DialogImageView" max-width="720">
+    :fullscreen="$vuetify.display.mdAndDown"
+    v-model="DialogImageView"
+    max-width="720"
+  >
     <v-card class="rounded-xl">
       <v-img
         v-if="ImageViewSrc"
@@ -481,41 +485,41 @@
 <script setup>
 // ===== IMPORTS =====
 // Core dependencies
-import { ref, watch } from "vue";
-import axios from "axios";
-import { useRouter } from "vue-router";
-import { useDisplay } from "vuetify";
+import { ref, watch } from 'vue';
+import axios from 'axios';
+import { useRouter } from 'vue-router';
+import { useDisplay } from 'vuetify';
 
 // Composables
-import { useMachine } from "@/composables/Maintenance/useMachine";
+import { useMachine } from '@/composables/Maintenance/useMachine';
 
 // Components
-import InputSearch from "@/components/Input-Search.vue";
-import PageHeader from "@/components/Page-Header.vue";
-import AppDataTable from "@/components/App-DataTable.vue";
-import InputFiles from "@/components/Input-Files.vue";
-import InputField from "@/components/Input-Field.vue";
-import InputTextarea from "@/components/Input-Textarea.vue";
-import ButtonImportFile from "@/components/Button-ImportFile.vue";
-import ButtonDownload from "@/components/Button-Download.vue";
-import ButtonEye from "@/components/Button-Eye.vue";
-import SnackbarSuccess from "@/components/Snackbar-Success.vue";
-import SnackbarFailed from "@/components/Snackbar-Failed.vue";
-import Loading from "@/components/Loading.vue";
-import CardStatistic from "@/components/Card-Statistic.vue";
-import ButtonEdit from "@/components/Button-Edit.vue";
-import ButtonDelete from "@/components/Button-Delete.vue";
-import ButtonCancel from "@/components/Button-Cancel.vue";
-import ButtonSave from "@/components/Button-Save.vue";
-import BaseDialog from "@/components/BaseDialog.vue";
-import InputDate from "@/components/Input-Date.vue";
-import ButtonAdd from "@/components/Button-Add.vue";
-import ButtonRemove from "@/components/Button-Remove.vue";
+import InputSearch from '@/components/Input-Search.vue';
+import PageHeader from '@/components/Page-Header.vue';
+import AppDataTable from '@/components/App-DataTable.vue';
+import InputFiles from '@/components/Input-Files.vue';
+import InputField from '@/components/Input-Field.vue';
+import InputTextarea from '@/components/Input-Textarea.vue';
+import ButtonImportFile from '@/components/Button-ImportFile.vue';
+import ButtonDownload from '@/components/Button-Download.vue';
+import ButtonEye from '@/components/Button-Eye.vue';
+import SnackbarSuccess from '@/components/Snackbar-Success.vue';
+import SnackbarFailed from '@/components/Snackbar-Failed.vue';
+import Loading from '@/components/Loading.vue';
+import CardStatistic from '@/components/Card-Statistic.vue';
+import ButtonEdit from '@/components/Button-Edit.vue';
+import ButtonDelete from '@/components/Button-Delete.vue';
+import ButtonCancel from '@/components/Button-Cancel.vue';
+import ButtonSave from '@/components/Button-Save.vue';
+import BaseDialog from '@/components/BaseDialog.vue';
+import InputDate from '@/components/Input-Date.vue';
+import ButtonAdd from '@/components/Button-Add.vue';
+import ButtonRemove from '@/components/Button-Remove.vue';
 
 // ===== STATE MANAGEMENT =====
 // API Configuration
 const Url = import.meta.env.VITE_API_URL;
-const Url_Image = "https://api.erpst.io.vn";
+const Url_Image = 'https://api.erpst.io.vn';
 // const Url_Image = import.meta.env.VITE_API_URL;
 // Router
 const router = useRouter();
@@ -536,7 +540,7 @@ const DialogAddSchedule = ref(false); // Add new schedule dialog
 const DialogRemoveSchedule = ref(false); // Remove schedule confirmation dialog
 const DialogEditSchedule = ref(false); // Edit schedule dialog
 const DialogImageView = ref(false); // Lightbox xem ảnh thiết bị
-const ImageViewSrc = ref("");
+const ImageViewSrc = ref('');
 
 // Mở ảnh lớn từ thumbnail trong bảng
 const OpenImagePreview = (src) => {
@@ -547,42 +551,42 @@ const OpenImagePreview = (src) => {
 
 // ===== MESSAGE DIALOG =====
 // Message for success and error notifications
-const MessageDialog = ref("");
-const MessageErrorDialog = ref("");
+const MessageDialog = ref('');
+const MessageErrorDialog = ref('');
 
 // ===== FORM STATES =====
 // File upload state
 const File = ref(null);
 
 // Current item being processed
-const GetID = ref("");
+const GetID = ref('');
 
 // Edit form states
-const TenThietBi_Edit = ref(""); // Device name for editing
-const LoaiThietBi_Edit = ref(""); // Device type for editing
-const NhaSanXuat_Edit = ref(""); // Manufacturer for editing
-const NgayMua_Edit = ref(""); // Purchase date for editing
-const ViTri_Edit = ref(""); // Location for editing
-const MoTa_Edit = ref(""); // Description for editing
+const TenThietBi_Edit = ref(''); // Device name for editing
+const LoaiThietBi_Edit = ref(''); // Device type for editing
+const NhaSanXuat_Edit = ref(''); // Manufacturer for editing
+const NgayMua_Edit = ref(''); // Purchase date for editing
+const ViTri_Edit = ref(''); // Location for editing
+const MoTa_Edit = ref(''); // Description for editing
 const Image_Edit = ref(null); // Image for editing
 const ImagePreview_Edit = ref(null); // Image preview for editing
-const TinhTrang_Edit = ref(""); // Condition for editing
-const MachineCode_Edit = ref(""); // Machine code for editing
+const TinhTrang_Edit = ref(''); // Condition for editing
+const MachineCode_Edit = ref(''); // Machine code for editing
 
 // Add form states
-const TenThietBi_Add = ref(""); // Device name for adding new
-const LoaiThietBi_Add = ref(""); // Device type for adding new
-const NhaSanXuat_Add = ref(""); // Manufacturer for adding new
-const NgayMua_Add = ref(""); // Purchase date for adding new
-const ViTri_Add = ref(""); // Location for adding new
-const MoTa_Add = ref(""); // Description for adding new
+const TenThietBi_Add = ref(''); // Device name for adding new
+const LoaiThietBi_Add = ref(''); // Device type for adding new
+const NhaSanXuat_Add = ref(''); // Manufacturer for adding new
+const NgayMua_Add = ref(''); // Purchase date for adding new
+const ViTri_Add = ref(''); // Location for adding new
+const MoTa_Add = ref(''); // Description for adding new
 const Image_Add = ref(null); // Image for adding new
 const ImagePreview_Add = ref(null);
-const MachineCode_Add = ref("");
+const MachineCode_Add = ref('');
 
 // ===== TABLE CONFIGURATION =====
 // Search and pagination states
-const search = ref("");
+const search = ref('');
 const page = ref(1);
 const itemsPerPage = ref(10);
 
@@ -604,16 +608,16 @@ const toggleSingleExpand = (internalItem) => {
 
 // Table headers configuration
 const Headers = [
-  { title: "Ảnh", key: "Image", width: "150" },
-  { title: "Tên thiết bị", key: "TenThietBi", width: "250" },
-  { title: "Mã thiết bị", key: "MachineCode", width: "200" },
-  { title: "Loại thiết bị", key: "LoaiThietBi" },
-  { title: "Nhà sản xuất", key: "NhaSanXuat" },
-  { title: "Ngày mua", key: "NgayMuaConvert" },
-  { title: "Tình trạng", key: "Condition" },
-  { title: "Vị trí", key: "ViTri" },
-  { title: "Mô tả", key: "MoTa", width: "250" },
-  { title: "Thao tác", key: "MaThietBi", sortable: false },
+  // { title: "Ảnh", key: "Image", width: "150" },
+  { title: 'Tên thiết bị', key: 'TenThietBi', width: '250' },
+  { title: 'Mã thiết bị', key: 'MachineCode', width: '200' },
+  { title: 'Loại thiết bị', key: 'LoaiThietBi' },
+  { title: 'Nhà sản xuất', key: 'NhaSanXuat' },
+  { title: 'Ngày mua', key: 'NgayMuaConvert' },
+  { title: 'Tình trạng', key: 'Condition' },
+  { title: 'Vị trí', key: 'ViTri' },
+  { title: 'Mô tả', key: 'MoTa', width: '250' },
+  { title: 'Thao tác', key: 'MaThietBi', sortable: false },
 ];
 
 watch(Image_Add, (file) => {
@@ -642,7 +646,7 @@ watch(Image_Edit, (file) => {
 function PushItem(value) {
   const found = machine.value.find((v) => v.MaThietBi === value);
   router.push(`/Bao-tri/Chi-tiet/${value}`);
-  localStorage.setItem("MaintenanceID", found.TenThietBi);
+  localStorage.setItem('MaintenanceID', found.TenThietBi);
 }
 
 /**
@@ -678,31 +682,31 @@ const SaveEdit = async () => {
 
   const formData = new FormData();
 
-  formData.append("TenThietBi", TenThietBi_Edit.value);
-  formData.append("LoaiThietBi", LoaiThietBi_Edit.value);
-  formData.append("NhaSanXuat", NhaSanXuat_Edit.value);
-  formData.append("NgayMua", NgayMua_Edit.value);
-  formData.append("ViTri", ViTri_Edit.value);
-  formData.append("MoTa", MoTa_Edit.value);
-  formData.append("TinhTrang", TinhTrang_Edit.value);
-  formData.append("MachineCode", MachineCode_Edit.value);
+  formData.append('TenThietBi', TenThietBi_Edit.value);
+  formData.append('LoaiThietBi', LoaiThietBi_Edit.value);
+  formData.append('NhaSanXuat', NhaSanXuat_Edit.value);
+  formData.append('NgayMua', NgayMua_Edit.value);
+  formData.append('ViTri', ViTri_Edit.value);
+  formData.append('MoTa', MoTa_Edit.value);
+  formData.append('TinhTrang', TinhTrang_Edit.value);
+  formData.append('MachineCode', MachineCode_Edit.value);
 
   // ✅ CHỈ append nếu có chọn ảnh mới
   if (Image_Edit.value) {
-    formData.append("image", Image_Edit.value);
+    formData.append('image', Image_Edit.value);
   }
 
   try {
     const response = await axios.put(
       `${Url}/Maintenance/Machine/Edit-item/${GetID.value}`,
-      formData,
+      formData
     );
 
-    MessageDialog.value = "Chỉnh sửa dữ liệu thành công";
+    MessageDialog.value = 'Chỉnh sửa dữ liệu thành công';
     Reset();
   } catch (error) {
     console.error(error);
-    MessageErrorDialog.value = "Chỉnh sửa dữ liệu thất bại";
+    MessageErrorDialog.value = 'Chỉnh sửa dữ liệu thất bại';
     Error();
   } finally {
     DialogLoading.value = false;
@@ -717,28 +721,28 @@ const SaveAdd = async () => {
   DialogLoading.value = true;
 
   const formData = new FormData();
-  formData.append("TenThietBi", TenThietBi_Add.value);
-  formData.append("LoaiThietBi", LoaiThietBi_Add.value);
-  formData.append("NhaSanXuat", NhaSanXuat_Add.value);
-  formData.append("NgayMua", NgayMua_Add.value);
-  formData.append("ViTri", ViTri_Add.value);
-  formData.append("MoTa", MoTa_Add.value);
-  formData.append("MachineCode", MachineCode_Add.value);
+  formData.append('TenThietBi', TenThietBi_Add.value);
+  formData.append('LoaiThietBi', LoaiThietBi_Add.value);
+  formData.append('NhaSanXuat', NhaSanXuat_Add.value);
+  formData.append('NgayMua', NgayMua_Add.value);
+  formData.append('ViTri', ViTri_Add.value);
+  formData.append('MoTa', MoTa_Add.value);
+  formData.append('MachineCode', MachineCode_Add.value);
 
   if (Image_Add.value) {
-    formData.append("image", Image_Add.value);
+    formData.append('image', Image_Add.value);
   }
 
   try {
     await axios.post(`${Url}/Maintenance/Machine/Add-item`, formData, {
-      headers: { "Content-Type": "multipart/form-data" },
+      headers: { 'Content-Type': 'multipart/form-data' },
     });
     Reset();
     DialogSuccess.value = true;
-    MessageDialog.value = "Thêm dữ liệu thành công";
+    MessageDialog.value = 'Thêm dữ liệu thành công';
   } catch (err) {
     DialogFailed.value = true;
-    MessageErrorDialog.value = "Thêm dữ liệu thất bại";
+    MessageErrorDialog.value = 'Thêm dữ liệu thất bại';
   } finally {
     DialogLoading.value = false;
     DialogAdd.value = false;
@@ -753,14 +757,14 @@ const RemoveItem = async () => {
   DialogLoading.value = true;
   try {
     const response = await axios.delete(
-      `${Url}/Maintenance/Machine/Delete-item/${GetID.value}`,
+      `${Url}/Maintenance/Machine/Delete-item/${GetID.value}`
     );
     console.log(response.data.message);
-    MessageDialog.value = "Xoá dữ liệu thành công";
+    MessageDialog.value = 'Xoá dữ liệu thành công';
     Reset();
   } catch (error) {
     console.log(error);
-    MessageErrorDialog.value = "Xoá dữ liệu thất bại";
+    MessageErrorDialog.value = 'Xoá dữ liệu thất bại';
     Error();
   }
 };
@@ -773,16 +777,16 @@ const RemoveItem = async () => {
 const ImportFile = async () => {
   DialogLoading.value = true;
   const formData = new FormData();
-  formData.append("file", File.value);
+  formData.append('file', File.value);
 
   try {
     const response = await axios.post(`${Url}/Maintenance/upload`, formData);
     console.log(response);
-    MessageDialog.value = "Tải file thành công";
+    MessageDialog.value = 'Tải file thành công';
     Reset();
   } catch (error) {
     console.log(error);
-    MessageErrorDialog.value = "Tải file thất bại";
+    MessageErrorDialog.value = 'Tải file thất bại';
     Error();
   }
 };
@@ -791,8 +795,8 @@ const ImportFile = async () => {
 const getMaintenanceHistory = (item) => {
   if (
     !item.MaintenanceHistory ||
-    item.MaintenanceHistory === "" ||
-    item.MaintenanceHistory === "[]"
+    item.MaintenanceHistory === '' ||
+    item.MaintenanceHistory === '[]'
   )
     return [];
   try {
@@ -804,7 +808,7 @@ const getMaintenanceHistory = (item) => {
 };
 
 const getSchedules = (item) => {
-  if (!item.Schedules || item.Schedules === "" || item.Schedules === "[]")
+  if (!item.Schedules || item.Schedules === '' || item.Schedules === '[]')
     return [];
   try {
     const parsed = JSON.parse(`[${item.Schedules}]`);
@@ -825,13 +829,13 @@ function Reset() {
   DialogAdd.value = false;
   Dialog.value = false;
   DialogLoading.value = false;
-  TenThietBi_Add.value = "";
-  LoaiThietBi_Add.value = "";
-  NhaSanXuat_Add.value = "";
-  NgayMua_Add.value = "";
-  ViTri_Add.value = "";
-  MoTa_Add.value = "";
-  MachineCode_Add.value = "";
+  TenThietBi_Add.value = '';
+  LoaiThietBi_Add.value = '';
+  NhaSanXuat_Add.value = '';
+  NgayMua_Add.value = '';
+  ViTri_Add.value = '';
+  MoTa_Add.value = '';
+  MachineCode_Add.value = '';
   Image_Add.value = null;
   ImagePreview_Add.value = null;
 }

@@ -306,11 +306,14 @@ const FetchUser = async () => {
 
     const routes = {
       Admin: { path: '/Bao-gia', title: 'Báo giá' },
-      'Kế hoạch': { path: '/Kiem-tra-so-lieu', title: 'Kiểm tra số liệu' },
+      'Quản lý mua hàng': {
+        path: '/Kiem-tra-so-lieu',
+        title: 'Kiểm tra số liệu',
+      },
       'Quản lý tổng': { path: '/Du-an', title: 'Du-an' },
       'Thủ kho': { path: '/Ton-kho', title: 'Tồn kho' },
-      'Quản lý kinh doanh': { path: '/Du-an', title: 'Du-an' },
-      'Quản lý sản xuất': { path: '/San-xuat', title: 'Sản xuất' },
+      'Quản lý kinh doanh': { path: '/Bao-gia', title: 'Báo giá' },
+      'Quản lý sản xuất': { path: '/Dư-an', title: 'Dự án' },
       'Quản lý kỹ thuật': { path: '/Bao-tri', title: 'Bảo trì' },
     };
 

@@ -17,6 +17,7 @@ const {
 const myLists = require("../../services/digikeyMyLists.service.js");
 const vietcombankExchangeRate = require("../../services/vietcombankExchangeRate.service.js");
 const {
+  applyPriceAdjustToRows,
   computeComponentTotal,
   getComponentPriceTotal,
 } = require("../../services/Quotation/componentPriceTotals.service.js");
@@ -282,11 +283,16 @@ async function getQuoteExportBundle(id) {
     id,
     rawComponentPrices || [],
   );
+  const quote = bundle.quote || {};
+  const adjustedComponentPrices = applyPriceAdjustToRows(
+    componentPrices,
+    quote.price_adjust_percent,
+  );
   const saleProfile = await getSaleProfile(bundle.quote.created_by);
   return {
     ...bundle,
     component_import: componentImport || null,
-    component_prices: componentPrices || [],
+    component_prices: adjustedComponentPrices || [],
     sale_profile: saleProfile,
   };
 }
@@ -1226,6 +1232,7 @@ module.exports = (io) => ({
         const componentTotal = computeComponentTotal(
           taxedPrices,
           importMap.get(id)?.[0] || null,
+          quote.price_adjust_percent,
         );
         return {
           ...quote,
@@ -1248,16 +1255,41 @@ module.exports = (io) => ({
       const bundle = await getQuoteBundle(req.params.id);
       if (!bundle) return res.status(404).json({ error: "Không tìm thấy báo giá" });
       const audit = await all(
-        `SELECT * FROM AuditLogs WHERE entity = 'Quotation' AND entity_id = ? ORDER BY id DESC`,
+        `SELECT * FROM AuditLogs
+         WHERE entity IN ('Quotation', 'QuotationComponentPrice')
+           AND entity_id = ?
+         ORDER BY id DESC`,
         [req.params.id],
       );
       const componentTotal = await getComponentPriceTotal(req.params.id);
+      const componentStats = await get(
+        `SELECT
+           COUNT(*) AS total,
+           SUM(CASE WHEN COALESCE(extended_price_usd, 0) > 0 THEN 1 ELSE 0 END) AS priced
+         FROM QuotationComponentPrices WHERE quotation_id = ?`,
+        [req.params.id],
+      );
+      const componentMissingLines = await all(
+        `SELECT line_no, mpn, description, match_status, quantity_purchased
+         FROM QuotationComponentPrices
+         WHERE quotation_id = ? AND COALESCE(extended_price_usd, 0) <= 0
+         ORDER BY line_no ASC`,
+        [req.params.id],
+      );
+      const componentPriced = Number(componentStats?.priced) || 0;
+      const componentTotalLines = Number(componentStats?.total) || 0;
       res.json({
         ...bundle,
         audit,
         component_price_total_usd: componentTotal.total_usd,
         component_price_exchange_rate: componentTotal.exchange_rate,
         component_price_total_vnd: componentTotal.total_vnd,
+        component_price_stats: {
+          total: componentTotalLines,
+          priced: componentPriced,
+          missing: Math.max(0, componentTotalLines - componentPriced),
+          missing_lines: componentMissingLines,
+        },
       });
     } catch (error) {
       res.status(500).json({ error: error.message });
@@ -1465,7 +1497,11 @@ module.exports = (io) => ({
       }
 
       await learnParts(payload.items, payload.created_by || old.quote.created_by);
-      await writeAudit("Quotation", Number(id), "update", old.quote, {
+      await writeAudit("Quotation", Number(id), "update", {
+        ...old.quote,
+        items: old.items,
+        cost_lines: old.cost_lines,
+      }, {
         ...payload,
         subtotal: totals.subtotal,
         total: totals.total,
@@ -1720,8 +1756,9 @@ module.exports = (io) => ({
             price_book_id, price_book_version, pricing_mode, currency, board_qty,
             valid_until, payment_terms, lead_time, subtotal, discount_value,
             vat_percent, nre_cost_usd, nre_exchange_rate, extra_cost_percent,
+            price_adjust_percent,
             total, note, created_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Nháp', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Nháp', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             quoteNo,
             old.customer_id,
@@ -1746,6 +1783,7 @@ module.exports = (io) => ({
             old.nre_cost_usd,
             old.nre_exchange_rate,
             old.extra_cost_percent,
+            old.price_adjust_percent,
             old.total,
             old.note,
             old.created_by,
@@ -1801,7 +1839,10 @@ module.exports = (io) => ({
   async getAudit(req, res) {
     try {
       const rows = await all(
-        `SELECT * FROM AuditLogs WHERE entity = 'Quotation' AND entity_id = ? ORDER BY id DESC`,
+        `SELECT * FROM AuditLogs
+         WHERE entity IN ('Quotation', 'QuotationComponentPrice')
+           AND entity_id = ?
+         ORDER BY id DESC`,
         [req.params.id],
       );
       res.json(rows);

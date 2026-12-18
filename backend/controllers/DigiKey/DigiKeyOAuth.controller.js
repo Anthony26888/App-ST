@@ -27,6 +27,11 @@ module.exports = () => ({
             "Thiếu cấu hình DigiKey. Cần DIGIKEY_CLIENT_ID, DIGIKEY_CLIENT_SECRET và DIGIKEY_REDIRECT_URI.",
         });
       }
+      if (oauth.resolveTokenOwner(username) !== username) {
+        return res.status(403).json({
+          error: "Token DigiKey dùng chung, chỉ Admin được kết nối.",
+        });
+      }
       const url = oauth.buildAuthorizeUrl(username);
       res.json({ url });
     } catch (error) {
@@ -98,7 +103,9 @@ module.exports = () => ({
       await oauth.disconnect(username);
       res.json({ message: "Đã ngắt kết nối DigiKey", connected: false });
     } catch (error) {
-      res.status(500).json({ error: error.message });
+      res
+        .status(error.code === "DIGIKEY_SHARED_TOKEN" ? 403 : 500)
+        .json({ error: error.message });
     }
   },
 });

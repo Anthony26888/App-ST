@@ -127,6 +127,7 @@ export const NAV_MENU_ITEMS = [
 const NAV_SECTIONS_BY_LEVEL = {
   'Quản lý kho': [2, 3],
   'Quản lý tổng': [1, 2, 3, 4, 5, 7],
+  'Quản lý mua hàng ': [1, 2, 7],
   'Quản lý kinh doanh': [2, 3, 7],
   'Quản lý kĩ thuật': [1, 3, 4, 5],
   'Quản lý sản xuất': [2, 3],

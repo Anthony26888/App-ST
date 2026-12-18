@@ -115,6 +115,7 @@
         'Kế hoạch',
         'Thủ kho',
         'Quản lý kinh doanh',
+        'Quản lý mua hàng',
         'Quản lý sản xuất',
         'Quản lý kỹ thuật',
       ]"
