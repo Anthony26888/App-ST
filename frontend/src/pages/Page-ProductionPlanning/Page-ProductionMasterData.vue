@@ -108,7 +108,11 @@
                 </v-chip>
               </template>
               <template #item.layer_scope="{ item }">
-                <v-chip size="x-small" variant="tonal" color="info">
+                <v-chip
+                  size="x-small"
+                  variant="tonal"
+                  :color="layerScopeColor(item.layer_scope)"
+                >
                   {{ layerScopeLabels[item.layer_scope] || 'Chung' }}
                 </v-chip>
               </template>
@@ -512,6 +516,7 @@
                 <th style="width: 44px">#</th>
                 <th>Công đoạn</th>
                 <th>Phòng ban</th>
+                <th>Phạm vi lớp</th>
                 <th>Hình thức</th>
                 <th style="width: 132px">Thao tác</th>
               </tr>
@@ -524,6 +529,15 @@
                 <td>{{ index + 1 }}</td>
                 <td>{{ templateItemName(item) }}</td>
                 <td>{{ templateItemDepartment(item) }}</td>
+                <td>
+                  <v-chip
+                    size="x-small"
+                    variant="tonal"
+                    :color="layerScopeColor(templateItemLayerScope(item))"
+                  >
+                    {{ layerScopeLabels[templateItemLayerScope(item)] || 'Chung' }}
+                  </v-chip>
+                </td>
                 <td>
                   <v-chip
                     size="x-small"
@@ -945,6 +959,17 @@ const layerScopeLabels = {
   BOTH: 'Cả hai mặt',
 };
 
+const layerScopeColors = {
+  SINGLE: 'info',
+  TOP: 'success',
+  BOTTOM: 'error',
+  BOTH: 'warning',
+};
+
+function layerScopeColor(value) {
+  return layerScopeColors[value] || 'info';
+}
+
 const jobForm = reactive({
   id: null,
   code: '',
@@ -1041,6 +1066,11 @@ function templateItemWorkType(item) {
     job?.work_type ||
     'MANUAL'
   );
+}
+
+function templateItemLayerScope(item) {
+  const job = findTemplateJob(item);
+  return item?.job_layer_scope || job?.layer_scope || 'SINGLE';
 }
 
 function formatTemplateStepName(item) {
@@ -1254,6 +1284,7 @@ function addTemplateItem() {
     job_name: job?.name,
     department_name: job?.department_name,
     job_work_type: job?.work_type,
+    job_layer_scope: job?.layer_scope,
   });
   newTemplateJobId.value = null;
 }
