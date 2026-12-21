@@ -254,6 +254,13 @@
                   <tr
                     v-for="(process, index) in selectedProcesses"
                     :key="`${process.name}-${index}`"
+                    :data-process-row="index"
+                    :class="{
+                      'drag-source': processDragIndex === index,
+                      'drag-target':
+                        processDragOverIndex === index &&
+                        processDragIndex !== index,
+                    }"
                   >
                     <td class="text-center">
                       <v-chip size="x-small" color="primary" variant="tonal">
@@ -322,18 +329,17 @@
                     </td>
                     <td class="text-right process-actions">
                       <v-btn
-                        icon="mdi-arrow-up"
+                        icon="mdi-drag-vertical"
                         size="x-small"
                         variant="text"
-                        :disabled="index === 0"
-                        @click="moveProcess(index, -1)"
-                      />
-                      <v-btn
-                        icon="mdi-arrow-down"
-                        size="x-small"
-                        variant="text"
-                        :disabled="index === selectedProcesses.length - 1"
-                        @click="moveProcess(index, 1)"
+                        class="drag-handle"
+                        title="Giữ và kéo để đổi thứ tự"
+                        @pointerdown.prevent="startProcessDrag($event, index)"
+                        @pointermove="onProcessDragMove($event)"
+                        @pointerup="endProcessDrag($event)"
+                        @pointercancel="cancelProcessDrag"
+                        @keydown.up.prevent="moveProcess(index, -1)"
+                        @keydown.down.prevent="moveProcess(index, 1)"
                       />
                       <v-btn
                         icon="mdi-close"
@@ -455,6 +461,8 @@ const newProcessMode = ref('MANUAL');
 const newProcessScope = ref('SINGLE');
 // const estimating = ref(false);
 const selectedProcesses = ref([]);
+const processDragIndex = ref(null);
+const processDragOverIndex = ref(null);
 const jobItems = ref([]);
 const processTemplates = ref([]);
 const selectedTemplateId = ref(null);
@@ -852,6 +860,41 @@ function moveProcess(index, delta) {
   selectedProcesses.value = list;
 }
 
+function moveProcessTo(from, to) {
+  if (from == null || to == null || from === to) return;
+  const list = [...selectedProcesses.value];
+  const [moved] = list.splice(from, 1);
+  list.splice(to, 0, moved);
+  selectedProcesses.value = list;
+}
+
+function startProcessDrag(event, index) {
+  processDragIndex.value = index;
+  processDragOverIndex.value = index;
+  event.currentTarget.setPointerCapture?.(event.pointerId);
+}
+
+function onProcessDragMove(event) {
+  if (processDragIndex.value == null) return;
+  const row = document
+    .elementFromPoint(event.clientX, event.clientY)
+    ?.closest?.('[data-process-row]');
+  const index = row ? Number(row.dataset.processRow) : null;
+  if (Number.isInteger(index)) processDragOverIndex.value = index;
+}
+
+function endProcessDrag(event) {
+  moveProcessTo(processDragIndex.value, processDragOverIndex.value);
+  processDragIndex.value = null;
+  processDragOverIndex.value = null;
+  event?.currentTarget?.releasePointerCapture?.(event.pointerId);
+}
+
+function cancelProcessDrag() {
+  processDragIndex.value = null;
+  processDragOverIndex.value = null;
+}
+
 function updateProcessStandardTime(index, value) {
   const process = selectedProcesses.value[index];
   if (!process) return;
@@ -985,6 +1028,23 @@ async function submit() {
 
 .process-actions {
   white-space: nowrap;
+}
+
+.drag-handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.drag-source {
+  opacity: 0.5;
+}
+
+.drag-target td {
+  border-top: 2px solid rgb(var(--v-theme-primary));
 }
 
 .process-empty {

@@ -525,6 +525,12 @@
               <tr
                 v-for="(item, index) in processTemplateForm.items"
                 :key="`${item.job_item_id}-${index}`"
+                :data-template-row="index"
+                :class="{
+                  'drag-source': dragIndex === index,
+                  'drag-target':
+                    dragOverIndex === index && dragIndex !== index,
+                }"
               >
                 <td>{{ index + 1 }}</td>
                 <td>{{ templateItemName(item) }}</td>
@@ -549,20 +555,17 @@
                 </td>
                 <td class="text-right">
                   <v-btn
-                    icon="mdi-arrow-up"
+                    icon="mdi-drag-vertical"
                     size="x-small"
                     variant="text"
-                    :disabled="index === 0"
-                    @click="moveTemplateItem(index, -1)"
-                  />
-                  <v-btn
-                    icon="mdi-arrow-down"
-                    size="x-small"
-                    variant="text"
-                    :disabled="
-                      index === processTemplateForm.items.length - 1
-                    "
-                    @click="moveTemplateItem(index, 1)"
+                    class="drag-handle"
+                    title="Giữ và kéo để đổi thứ tự"
+                    @pointerdown.prevent="startTemplateDrag($event, index)"
+                    @pointermove="onTemplateDragMove($event)"
+                    @pointerup="endTemplateDrag($event)"
+                    @pointercancel="cancelTemplateDrag"
+                    @keydown.up.prevent="moveTemplateItem(index, -1)"
+                    @keydown.down.prevent="moveTemplateItem(index, 1)"
                   />
                   <v-btn
                     icon="mdi-close"
@@ -1002,6 +1005,8 @@ const processTemplateForm = reactive({
   items: [],
 });
 const newTemplateJobId = ref(null);
+const dragIndex = ref(null);
+const dragOverIndex = ref(null);
 
 const departmentHeaders = [
   { title: 'Mã', key: 'code', sortable: true },
@@ -1297,6 +1302,41 @@ function moveTemplateItem(index, delta) {
   processTemplateForm.items = list;
 }
 
+function moveTemplateItemTo(from, to) {
+  if (from == null || to == null || from === to) return;
+  const list = [...processTemplateForm.items];
+  const [moved] = list.splice(from, 1);
+  list.splice(to, 0, moved);
+  processTemplateForm.items = list;
+}
+
+function startTemplateDrag(event, index) {
+  dragIndex.value = index;
+  dragOverIndex.value = index;
+  event.currentTarget.setPointerCapture?.(event.pointerId);
+}
+
+function onTemplateDragMove(event) {
+  if (dragIndex.value == null) return;
+  const row = document
+    .elementFromPoint(event.clientX, event.clientY)
+    ?.closest?.('[data-template-row]');
+  const index = row ? Number(row.dataset.templateRow) : null;
+  if (Number.isInteger(index)) dragOverIndex.value = index;
+}
+
+function endTemplateDrag(event) {
+  moveTemplateItemTo(dragIndex.value, dragOverIndex.value);
+  dragIndex.value = null;
+  dragOverIndex.value = null;
+  event?.currentTarget?.releasePointerCapture?.(event.pointerId);
+}
+
+function cancelTemplateDrag() {
+  dragIndex.value = null;
+  dragOverIndex.value = null;
+}
+
 async function saveProcessTemplate() {
   saving.value = true;
   try {
@@ -1500,5 +1540,18 @@ onMounted(loadAll);
 <style scoped>
 .process-select {
   max-width: 360px;
+}
+.drag-handle {
+  cursor: grab;
+  touch-action: none;
+}
+.drag-handle:active {
+  cursor: grabbing;
+}
+.drag-source {
+  opacity: 0.5;
+}
+.drag-target td {
+  border-top: 2px solid rgb(var(--v-theme-primary));
 }
 </style>
