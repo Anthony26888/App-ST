@@ -2107,17 +2107,18 @@ module.exports = (io) => ({
         }
       }
       const created = await run(
-        `INSERT INTO production_job_items
-         (code, name, keywords, description, department_id,
-          time_unit, quantity_type, quantity_per_unit, work_type, layer_scope, is_active,
-          created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         `INSERT INTO production_job_items
+          (code, name, keywords, description, department_id, group_name,
+           time_unit, quantity_type, quantity_per_unit, work_type, layer_scope, is_active,
+           created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           code,
           text(body.name),
           text(body.keywords),
           text(body.description),
           departmentId,
+          text(body.group_name),
           throughput.time_unit,
           throughput.quantity_type,
           throughput.quantity_per_unit,
@@ -2188,7 +2189,7 @@ module.exports = (io) => ({
       await run(
         `UPDATE production_job_items
          SET code = ?, name = ?, keywords = ?, description = ?,
-             department_id = ?, time_unit = ?, quantity_type = ?,
+             department_id = ?, group_name = ?, time_unit = ?, quantity_type = ?,
              quantity_per_unit = ?, work_type = ?, layer_scope = ?, is_active = ?,
              updated_at = ?
          WHERE id = ?`,
@@ -2198,6 +2199,7 @@ module.exports = (io) => ({
           text(body.keywords, before.keywords),
           text(body.description, before.description),
           departmentId,
+          text(body.group_name, before.group_name),
           throughput.time_unit,
           throughput.quantity_type,
           throughput.quantity_per_unit,

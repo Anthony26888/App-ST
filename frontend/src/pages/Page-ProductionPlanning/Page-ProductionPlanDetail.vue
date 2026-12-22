@@ -78,6 +78,7 @@
               :locked="locked"
               :signature="chartSignature"
               :allocations="allocations"
+              :job-items="jobItems"
               @select="selectProcess"
               @assign="openEmployeePicker"
               @edit-actual="openActualDialog"

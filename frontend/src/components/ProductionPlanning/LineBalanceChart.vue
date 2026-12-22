@@ -128,300 +128,306 @@
               </div>
             </div>
 
-            <template v-for="group in chartGroups" :key="group.key">
-              <!-- Banner công đoạn / trạm -->
-              <div
-                class="shr"
-                :class="`shr--${group.variant}`"
-                role="button"
-                tabindex="0"
-                @click="$emit('select', group.process)"
-                @keyup.enter="$emit('select', group.process)"
-              >
-                <b class="text-truncate">{{ group.station.station_name }}</b>
-                <v-chip
-                  size="x-small"
-                  variant="tonal"
-                  :color="workTypeColor(group.process.work_type)"
-                >
-                  {{ workTypeLabel(group.process.work_type) }}
-                </v-chip>
-                <v-chip
-                  v-if="group.layerBadge"
-                  size="x-small"
-                  :color="group.layerBadgeColor"
-                  variant="tonal"
-                >
-                  {{ group.layerBadge }}
-                </v-chip>
-                <v-chip
-                  v-if="showActualBars && group.actualIsBoth"
-                  size="x-small"
-                  color="deep-purple"
-                  variant="tonal"
-                >
-                  Thực tế · TOP
-                  {{ formatNumber(group.actualTopSeconds, 1) }}s · BOTTOM
-                  {{ formatNumber(group.actualBottomSeconds, 1) }}s
-                </v-chip>
-                <span
-                  v-if="!group.isPreparation"
-                  class="text-medium-emphasis text-truncate"
-                >
-                  {{ group.process.department_name || 'Chưa gán phòng ban' }} ·
-                  CT {{ formatNumber(group.station.planning_time_seconds, 1) }}s
-                  · {{ group.peopleCount }}/{
-                    group.station.required_manpower
-                  }
-                  người
-                </span>
-                <v-chip
-                  v-else
-                  size="x-small"
-                  color="warning"
-                  variant="tonal"
-                >
-                  Chuẩn bị 1 lần · {{ formatDuration(group.def) }}
-                </v-chip>
-                <v-chip
-                  v-if="!group.isPreparation && group.station.shortage_manpower > 0"
-                  size="x-small"
-                  color="error"
-                  variant="tonal"
-                >
-                  thiếu {{ group.station.shortage_manpower }}
-                </v-chip>
-                <v-chip
-                  v-if="!group.isPreparation && targetQuantity > 0"
-                  size="x-small"
-                  :color="pcsColor(group)"
-                  variant="tonal"
-                >
-                  PCS {{ formatNumber(group.pcsCapacity, 0) }}/{{
-                    formatNumber(targetQuantity, 0)
-                  }}
-                </v-chip>
-                <template v-if="!group.isPreparation && group.hasOvertime">
-                  <v-chip size="x-small" color="info" variant="tonal">
-                    Tăng ca {{ formatDuration(group.overtimeSeconds) }}
-                  </v-chip>
-                  <v-btn
-                    size="x-small"
-                    variant="text"
-                    density="compact"
-                    icon="mdi-close-circle-outline"
-                    title="Bỏ tăng ca"
-                    :disabled="locked"
-                    @click.stop="clearOvertime(group)"
-                  />
-                </template>
-                <template v-if="!group.isPreparation && group.canApplyOvertime">
-                  <v-menu
-                    :model-value="Boolean(overtimeMenu[group.key])"
-                    location="bottom end"
-                    :close-on-content-click="false"
-                    @update:model-value="setOvertimeMenu(group, $event)"
-                  >
-                    <template #activator="{ props: menuProps }">
-                      <span class="d-inline-flex" @click.stop>
-                        <v-chip
-                          v-bind="menuProps"
-                          size="x-small"
-                          color="warning"
-                          variant="tonal"
-                        >
-                          {{
-                            group.hasOvertime
-                              ? 'Đề xuất tăng ca thêm'
-                              : 'Đề xuất tăng ca'
-                          }}
-                          {{ formatDuration(group.overtimeNeeded) }}
-                        </v-chip>
-                      </span>
-                    </template>
-                    <v-card density="compact" max-width="190">
-                      <v-list density="compact" class="py-1">
-                        <v-list-item
-                          v-for="hours in overtimeOptions"
-                          :key="hours"
-                          :title="`${hours} giờ`"
-                          :active="overtimeSelectedHours(group) === hours"
-                          density="compact"
-                          @click="chooseOvertime(group, hours)"
-                        />
-                      </v-list>
-                      <v-divider />
-                      <v-card-actions class="justify-end py-1">
-                        <v-btn
-                          size="small"
-                          variant="tonal"
-                          color="warning"
-                          density="compact"
-                          :disabled="locked"
-                          class="text-caption"
-                          @click.stop="applyOvertime(group)"
-                        >
-                          Áp dụng
-                        </v-btn>
-                      </v-card-actions>
-                    </v-card>
-                  </v-menu>
-                </template>
-                <v-btn
-                  size="x-small"
-                  variant="text"
-                  density="compact"
-                  icon="mdi-pencil-outline"
-                  :title="
-                    actualLocked
-                      ? 'Không thể nhập thực tế cho kế hoạch này'
-                      : 'Nhập thời gian thực tế'
-                  "
-                  :disabled="actualLocked"
-                  @click.stop="openActual(group)"
-                />
-              </div>
+            <template v-for="(card, cardIndex) in chartCards" :key="card.key">
+              <section class="lb-group-card" :style="groupToneStyle(cardIndex)">
+                <div class="lb-group-card-title">{{ card.groupName }}</div>
 
-              <!-- Từng nhân viên -->
-              <div
-                v-for="person in group.people"
-                :key="`${group.key}-${person.index}`"
-                class="grow-row"
-              >
-                <span
-                  class="person-label"
-                  :class="{ 'person-label--ghost': person.ghost }"
-                  :title="person.personDetail || person.label"
-                >
-                  <v-icon
-                    v-if="person.warning"
-                    size="12"
-                    color="error"
-                    icon="mdi-alert"
-                  />{{ person.label }}
-                </span>
-                <div class="track" :style="{ '--gs': gridSize }">
+                <template v-for="group in card.groups" :key="group.key">
+                  <!-- Banner công đoạn / trạm -->
                   <div
-                    class="win"
-                    :style="{
-                      left: `${group.leftPercent}%`,
-                      width: `${group.widthPercent}%`,
-                    }"
-                  />
-                  <v-tooltip
-                    location="top"
-                    :text="personTooltip(group, person)"
+                    class="shr"
+                    :class="`shr--${group.variant}`"
+                    role="button"
+                    tabindex="0"
+                    @click="$emit('select', group.process)"
+                    @keyup.enter="$emit('select', group.process)"
                   >
-                    <template #activator="{ props: tooltipProps }">
-                      <div
-                        v-bind="tooltipProps"
-                        class="gb"
-                        :class="[
-                          personClass(group, person),
-                          `gb--${person.textSize}`,
-                          group.isPreparation ? 'gb--prep' : '',
-                          group.isBoth ? 'gb--both' : '',
-                        ]"
-                        :style="{
-                          left: `${group.leftPercent}%`,
-                          width: `${person.percent}%`,
-                        }"
-                        @click.stop="
-                          emit('assign', {
-                            process: group.process,
-                            station: group.station,
-                            person,
-                            personIndex: person.index,
-                          })
-                        "
+                    <b class="text-truncate">{{ group.station.station_name }}</b>
+                    <v-chip
+                      size="x-small"
+                      variant="tonal"
+                      :color="workTypeColor(group.process.work_type)"
+                    >
+                      {{ workTypeLabel(group.process.work_type) }}
+                    </v-chip>
+                    <v-chip
+                      v-if="group.layerBadge"
+                      size="x-small"
+                      :color="group.layerBadgeColor"
+                      variant="tonal"
+                    >
+                      {{ group.layerBadge }}
+                    </v-chip>
+                    <v-chip
+                      v-if="showActualBars && group.actualIsBoth"
+                      size="x-small"
+                      color="deep-purple"
+                      variant="tonal"
+                    >
+                      Thực tế · TOP
+                      {{ formatNumber(group.actualTopSeconds, 1) }}s · BOTTOM
+                      {{ formatNumber(group.actualBottomSeconds, 1) }}s
+                    </v-chip>
+                    <span
+                      v-if="!group.isPreparation"
+                      class="text-medium-emphasis text-truncate"
+                    >
+                      {{ group.process.department_name || 'Chưa gán phòng ban' }} ·
+                      CT {{ formatNumber(group.station.planning_time_seconds, 1) }}s
+                      · {{ group.peopleCount }}/{
+                      group.station.required_manpower
+                      }
+                      người
+                    </span>
+                    <v-chip
+                      v-else
+                      size="x-small"
+                      color="warning"
+                      variant="tonal"
+                    >
+                      Chuẩn bị 1 lần · {{ formatDuration(group.def) }}
+                    </v-chip>
+                    <v-chip
+                      v-if="!group.isPreparation && group.station.shortage_manpower > 0"
+                      size="x-small"
+                      color="error"
+                      variant="tonal"
+                    >
+                      thiếu {{ group.station.shortage_manpower }}
+                    </v-chip>
+                    <v-chip
+                      v-if="!group.isPreparation && targetQuantity > 0"
+                      size="x-small"
+                      :color="pcsColor(group)"
+                      variant="tonal"
+                    >
+                      PCS {{ formatNumber(group.pcsCapacity, 0) }}/{{
+                        formatNumber(targetQuantity, 0)
+                      }}
+                    </v-chip>
+                    <template v-if="!group.isPreparation && group.hasOvertime">
+                      <v-chip size="x-small" color="info" variant="tonal">
+                        Tăng ca {{ formatDuration(group.overtimeSeconds) }}
+                      </v-chip>
+                      <v-btn
+                        size="x-small"
+                        variant="text"
+                        density="compact"
+                        icon="mdi-close-circle-outline"
+                        title="Bỏ tăng ca"
+                        :disabled="locked"
+                        @click.stop="clearOvertime(group)"
+                      />
+                    </template>
+                    <template v-if="!group.isPreparation && group.canApplyOvertime">
+                      <v-menu
+                        :model-value="Boolean(overtimeMenu[group.key])"
+                        location="bottom end"
+                        :close-on-content-click="false"
+                        @update:model-value="setOvertimeMenu(group, $event)"
                       >
-                        <template v-if="group.isBoth">
-                          <span
-                            class="gb-seg gb-seg--top"
-                            :style="{ flexBasis: `${group.topPercent}%` }"
-                          >
-                            <span class="gb-seg-text">TOP {{ person.topText }}</span>
-                          </span>
-                          <span class="gb-seg gb-seg--bottom">
-                            <span class="gb-seg-text"
-                              >BOTTOM {{ person.bottomText }}</span
+                        <template #activator="{ props: menuProps }">
+                          <span class="d-inline-flex" @click.stop>
+                            <v-chip
+                              v-bind="menuProps"
+                              size="x-small"
+                              color="warning"
+                              variant="tonal"
                             >
+                              {{
+                                group.hasOvertime
+                                  ? 'Đề xuất tăng ca thêm'
+                                  : 'Đề xuất tăng ca'
+                              }}
+                              {{ formatDuration(group.overtimeNeeded) }}
+                            </v-chip>
                           </span>
                         </template>
-                        <span v-else class="gb-text">
-                          {{ person.labelText }}
-                        </span>
-                        <i
-                          v-if="!person.ghost"
-                          class="hd"
-                          @pointerdown.stop="startDrag($event, group, person)"
-                        />
-                      </div>
+                        <v-card density="compact" max-width="190">
+                          <v-list density="compact" class="py-1">
+                            <v-list-item
+                              v-for="hours in overtimeOptions"
+                              :key="hours"
+                              :title="`${hours} giờ`"
+                              :active="overtimeSelectedHours(group) === hours"
+                              density="compact"
+                              @click="chooseOvertime(group, hours)"
+                            />
+                          </v-list>
+                          <v-divider />
+                          <v-card-actions class="justify-end py-1">
+                            <v-btn
+                              size="small"
+                              variant="tonal"
+                              color="warning"
+                              density="compact"
+                              :disabled="locked"
+                              class="text-caption"
+                              @click.stop="applyOvertime(group)"
+                            >
+                              Áp dụng
+                            </v-btn>
+                          </v-card-actions>
+                        </v-card>
+                      </v-menu>
                     </template>
-                  </v-tooltip>
-                </div>
-              </div>
+                    <v-btn
+                      size="x-small"
+                      variant="text"
+                      density="compact"
+                      icon="mdi-pencil-outline"
+                      :title="
+                        actualLocked
+                          ? 'Không thể nhập thực tế cho kế hoạch này'
+                          : 'Nhập thời gian thực tế'
+                      "
+                      :disabled="actualLocked"
+                      @click.stop="openActual(group)"
+                    />
+                  </div>
 
-              <div
-                v-if="showActualBars && group.hasActual"
-                class="grow-row actual-row"
-              >
-                <span class="person-label person-label--actual"> Thực tế </span>
-                <div class="track" :style="{ '--gs': gridSize }">
-                  <v-tooltip location="top" :text="actualTooltip(group)">
-                    <template #activator="{ props: tooltipProps }">
+                  <!-- Từng nhân viên -->
+                  <div
+                    v-for="person in group.people"
+                    :key="`${group.key}-${person.index}`"
+                    class="grow-row"
+                  >
+                    <span
+                      class="person-label"
+                      :class="{ 'person-label--ghost': person.ghost }"
+                      :title="person.personDetail || person.label"
+                    >
+                      <v-icon
+                        v-if="person.warning"
+                        size="12"
+                        color="error"
+                        icon="mdi-alert"
+                      />{{ person.label }}
+                    </span>
+                    <div class="track" :style="{ '--gs': gridSize }">
                       <div
-                        v-bind="tooltipProps"
-                        class="gb gb--actual"
-                        :class="[
-                          `gb--${group.actualTextSize}`,
-                          { 'gb--actual-warning': group.actualWarning },
-                          group.actualIsBoth ? 'gb--actual-both' : '',
-                        ]"
+                        class="win"
                         :style="{
                           left: `${group.leftPercent}%`,
-                          width: `${group.actualPercent}%`,
+                          width: `${group.widthPercent}%`,
                         }"
+                      />
+                      <v-tooltip
+                        location="top"
+                        :text="personTooltip(group, person)"
                       >
-                        <span
-                          v-if="group.actualWarning"
-                          class="actual-warning"
-                          role="button"
-                          tabindex="0"
-                          :title="group.actualWarningMessage"
-                          @pointerdown.stop
-                          @click.stop="openActualWarning"
-                          @keyup.enter.stop="openActualWarning"
-                        >
-                          !
-                        </span>
-                        <template v-if="group.actualIsBoth">
-                          <span
-                            class="gb-seg gb-seg--top"
-                            :style="{ flexBasis: `${group.actualTopPercent}%` }"
+                        <template #activator="{ props: tooltipProps }">
+                          <div
+                            v-bind="tooltipProps"
+                            class="gb"
+                            :class="[
+                              personClass(group, person),
+                              `gb--${person.textSize}`,
+                              group.isPreparation ? 'gb--prep' : '',
+                              group.isBoth ? 'gb--both' : '',
+                            ]"
+                            :style="{
+                              left: `${group.leftPercent}%`,
+                              width: `${person.percent}%`,
+                            }"
+                            @click.stop="
+                              emit('assign', {
+                                process: group.process,
+                                station: group.station,
+                                person,
+                                personIndex: person.index,
+                              })
+                            "
                           >
-                            <span class="gb-seg-text"
-                              >TOP {{ group.actualTopLabel }}</span
-                            >
-                          </span>
-                          <span class="gb-seg gb-seg--bottom">
-                            <span class="gb-seg-text"
-                              >BOTTOM {{ group.actualBottomLabel }}</span
-                            >
-                          </span>
+                            <template v-if="group.isBoth">
+                              <span
+                                class="gb-seg gb-seg--top"
+                                :style="{ flexBasis: `${group.topPercent}%` }"
+                              >
+                                <span class="gb-seg-text">TOP {{ person.topText }}</span>
+                              </span>
+                              <span class="gb-seg gb-seg--bottom">
+                                <span class="gb-seg-text"
+                                >BOTTOM {{ person.bottomText }}</span
+                                >
+                              </span>
+                            </template>
+                            <span v-else class="gb-text">
+                              {{ person.labelText }}
+                            </span>
+                            <i
+                              v-if="!person.ghost"
+                              class="hd"
+                              @pointerdown.stop="startDrag($event, group, person)"
+                            />
+                          </div>
                         </template>
-                        <span v-else class="gb-text">
-                          {{ group.actualLabelText }}
-                        </span>
-                        <i
-                          class="hd"
-                          @pointerdown.stop="startActualDrag($event, group)"
-                        />
-                      </div>
-                    </template>
-                  </v-tooltip>
-                </div>
-              </div>
+                      </v-tooltip>
+                    </div>
+                  </div>
+
+                  <div
+                    v-if="showActualBars && group.hasActual"
+                    class="grow-row actual-row"
+                  >
+                    <span class="person-label person-label--actual"> Thực tế </span>
+                    <div class="track" :style="{ '--gs': gridSize }">
+                      <v-tooltip location="top" :text="actualTooltip(group)">
+                        <template #activator="{ props: tooltipProps }">
+                          <div
+                            v-bind="tooltipProps"
+                            class="gb gb--actual"
+                            :class="[
+                              `gb--${group.actualTextSize}`,
+                              { 'gb--actual-warning': group.actualWarning },
+                              group.actualIsBoth ? 'gb--actual-both' : '',
+                            ]"
+                            :style="{
+                              left: `${group.leftPercent}%`,
+                              width: `${group.actualPercent}%`,
+                            }"
+                          >
+                            <span
+                              v-if="group.actualWarning"
+                              class="actual-warning"
+                              role="button"
+                              tabindex="0"
+                              :title="group.actualWarningMessage"
+                              @pointerdown.stop
+                              @click.stop="openActualWarning"
+                              @keyup.enter.stop="openActualWarning"
+                            >
+                              !
+                            </span>
+                            <template v-if="group.actualIsBoth">
+                              <span
+                                class="gb-seg gb-seg--top"
+                                :style="{ flexBasis: `${group.actualTopPercent}%` }"
+                              >
+                                <span class="gb-seg-text"
+                                >TOP {{ group.actualTopLabel }}</span
+                                >
+                              </span>
+                              <span class="gb-seg gb-seg--bottom">
+                                <span class="gb-seg-text"
+                                >BOTTOM {{ group.actualBottomLabel }}</span
+                                >
+                              </span>
+                            </template>
+                            <span v-else class="gb-text">
+                              {{ group.actualLabelText }}
+                            </span>
+                            <i
+                              class="hd"
+                              @pointerdown.stop="startActualDrag($event, group)"
+                            />
+                          </div>
+                        </template>
+                      </v-tooltip>
+                    </div>
+                  </div>
+                </template>
+              </section>
             </template>
           </div>
         </div>
@@ -482,6 +488,7 @@ const props = defineProps({
   locked: { type: Boolean, default: false },
   signature: { type: String, default: '' },
   allocations: { type: Array, default: () => [] },
+  jobItems: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits([
@@ -530,6 +537,22 @@ onBeforeUnmount(() => {
 });
 
 // ====== Dựng danh sách trạm/nhân viên (giống drawGantt của HTML gốc) ======
+const jobGroupByName = computed(() => {
+  const map = new Map();
+  for (const job of props.jobItems || []) {
+    const key = String(job.name || '').trim().toLowerCase();
+    if (key && !map.has(key)) {
+      map.set(key, String(job.group_name || '').trim());
+    }
+  }
+  return map;
+});
+
+function groupNameOf(process) {
+  const key = String(process?.process_name || '').trim().toLowerCase();
+  return jobGroupByName.value.get(key) || 'Chưa phân nhóm';
+}
+
 // Đơn vị đo là GIÂY/NGƯỜI: def = CT / số người.
 // offset tích luỹ theo def (mỗi trạm chiếm def giây trên trục).
 const groups = computed(() => {
@@ -628,6 +651,7 @@ const groups = computed(() => {
         process,
         station,
         def,
+        groupName: groupNameOf(process),
         barStaffing,
         start: offset,
         isMachine,
@@ -642,8 +666,19 @@ const groups = computed(() => {
     }
   }
 
-  const sorted = list.sort(
-    (a, b) => Number(b.isPreparation) - Number(a.isPreparation),
+  const groupOrder = [];
+  const byGroup = new Map();
+  for (const item of list) {
+    if (!byGroup.has(item.groupName)) {
+      byGroup.set(item.groupName, []);
+      groupOrder.push(item.groupName);
+    }
+    byGroup.get(item.groupName).push(item);
+  }
+  const sorted = groupOrder.flatMap((name) =>
+    byGroup
+      .get(name)
+      .sort((a, b) => Number(b.isPreparation) - Number(a.isPreparation)),
   );
   let start = 0;
   for (const group of sorted) {
@@ -919,6 +954,37 @@ const resolvedGroups = computed(() => {
 });
 
 const chartGroups = computed(() => resolvedGroups.value);
+
+const GROUP_TONES = [
+  '#2563eb',
+  '#0d9488',
+  '#7c3aed',
+  '#d97706',
+  '#db2777',
+  '#0891b2',
+];
+
+function groupToneStyle(index) {
+  const color = GROUP_TONES[index % GROUP_TONES.length];
+  return { '--lb-group-color': color, '--lb-group-bg': `${color}14` };
+}
+
+const chartCards = computed(() => {
+  const cards = [];
+  for (const group of chartGroups.value) {
+    let card = cards[cards.length - 1];
+    if (!card || card.groupName !== group.groupName) {
+      card = {
+        key: `card-${group.groupName}`,
+        groupName: group.groupName,
+        groups: [],
+      };
+      cards.push(card);
+    }
+    card.groups.push(group);
+  }
+  return cards;
+});
 
 const preparationSecondsTotal = computed(() =>
   Math.max(0, toNumber(props.calculation?.preparation_seconds_total, 0))
@@ -1539,6 +1605,27 @@ function startActualDrag(event, group) {
 
 .hd:hover {
   background: rgba(0, 0, 0, 0.5);
+}
+
+.lb-group-card {
+  margin: 12px 0 0;
+  border: 1px solid var(--lb-group-color);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.lb-group-card-title {
+  padding: 6px 10px;
+  background: var(--lb-group-bg);
+  color: var(--lb-group-color);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+.lb-group-card .shr:first-of-type {
+  margin-top: 6px;
 }
 
 /* Banner trạm */

@@ -2564,6 +2564,7 @@ db.serialize(() => {
       keywords TEXT,
       description TEXT,
       department_id INTEGER,
+      group_name TEXT,
       time_unit TEXT,
       quantity_type TEXT,
       quantity_per_unit REAL,
@@ -2577,6 +2578,10 @@ db.serialize(() => {
 
   db.run(
     `ALTER TABLE production_job_items ADD COLUMN department_id INTEGER`,
+    () => {},
+  );
+  db.run(
+    `ALTER TABLE production_job_items ADD COLUMN group_name TEXT`,
     () => {},
   );
   db.run(

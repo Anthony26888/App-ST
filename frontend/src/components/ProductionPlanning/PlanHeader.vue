@@ -3,7 +3,7 @@
     <div class="min-width-0">
       <div class="d-flex flex-wrap align-center ga-2">
         <div class="text-h5 font-weight-bold">
-          {{ plan.plan_code || 'Kế hoạch mới' }}
+          {{ plan.customer_name }} - {{ orderLabel || 'Kế hoạch mới' }}
         </div>
         <v-chip
           size="small"
@@ -32,12 +32,12 @@
         </v-chip>
       </div>
       <div class="text-body-2 text-medium-emphasis mt-1">
-        <span v-if="plan.customer_name" class="font-weight-medium">
-          {{ plan.customer_name }}
+        <span v-if="plan.plan_code" class="font-weight-medium">
+          {{ plan.plan_code }}
         </span>
-        <span v-if="plan.customer_name && orderLabel"> · </span>
+        <!-- <span v-if="plan.plan_code && orderLabel"> · </span>
         <span>{{ orderLabel || 'Chưa nhập đơn hàng' }}</span>
-        <span v-if="periodLabel"> · {{ periodLabel }}</span>
+        <span v-if="periodLabel"> · {{ periodLabel }}</span> -->
         <span> · Không lập lịch theo từng giờ</span>
       </div>
     </div>

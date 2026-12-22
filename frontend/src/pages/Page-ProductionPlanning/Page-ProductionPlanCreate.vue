@@ -164,15 +164,18 @@
                   />
                 </v-col>
                 <v-col cols="12" md="2">
-                  <v-text-field
+                  <v-select
                     v-model="newProcessDepartment"
+                    :items="departmentOptions"
+                    item-title="name"
+                    item-value="name"
                     label="Phòng ban"
                     density="compact"
                     variant="outlined"
                     hide-details
+                    clearable
                     prepend-inner-icon="mdi-domain"
                     @update:model-value="onDepartmentInput"
-                    @keyup.enter="addManualProcess"
                   />
                 </v-col>
                 <v-col cols="12" md="2">
@@ -251,105 +254,120 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr
-                    v-for="(process, index) in selectedProcesses"
-                    :key="`${process.name}-${index}`"
-                    :data-process-row="index"
-                    :class="{
-                      'drag-source': processDragIndex === index,
-                      'drag-target':
-                        processDragOverIndex === index &&
-                        processDragIndex !== index,
-                    }"
-                  >
-                    <td class="text-center">
-                      <v-chip size="x-small" color="primary" variant="tonal">
-                        {{ index + 1 }}
-                      </v-chip>
-                    </td>
-                    <td>
-                      <div class="text-body-2 font-weight-medium">
-                        {{ process.name }}
-                      </div>
-                      <div class="d-md-none text-caption text-medium-emphasis">
-                        {{ process.department_name || 'Chưa gán phòng ban' }}
-                      </div>
-                    </td>
-                    <td class="text-body-2 d-none d-md-table-cell">
-                      {{ process.department_name || 'Chưa gán' }}
-                    </td>
-                    <td>
-                      <v-select
-                        :model-value="process.layer_scope || 'SINGLE'"
-                        :items="layerScopeOptions"
-                        item-title="label"
-                        item-value="value"
-                        density="compact"
-                        variant="underlined"
-                        hide-details
-                        @update:model-value="updateProcessScope(index, $event)"
-                      />
-                    </td>
-                    <td>
-                      <v-select
-                        :model-value="process.mode"
-                        :items="processModeOptions"
-                        item-title="label"
-                        item-value="value"
-                        density="compact"
-                        variant="underlined"
-                        hide-details
-                        @update:model-value="updateProcessMode(index, $event)"
-                      />
-                    </td>
-                    <td class="text-right text-body-2">
-                      <div class="d-flex align-center justify-end ga-1">
-                        <v-text-field
-                          :model-value="process.standard_time_seconds"
-                          type="number"
-                          min="0"
-                          step="1"
+                  <template v-for="row in processRows" :key="row.key">
+                    <tr v-if="row.type === 'header'" class="bg-grey-lighten-4">
+                      <td
+                        colspan="7"
+                        class="py-1 font-weight-bold text-subtitle-2"
+                      >
+                        {{ row.group }}
+                      </td>
+                    </tr>
+                    <tr
+                      v-else
+                      :data-process-row="row.index"
+                      :class="{
+                        'drag-source': processDragIndex === row.index,
+                        'drag-target':
+                          processDragOverIndex === row.index &&
+                          processDragIndex !== row.index,
+                      }"
+                    >
+                      <td class="text-center">
+                        <v-chip size="x-small" color="primary" variant="tonal">
+                          {{ row.index + 1 }}
+                        </v-chip>
+                      </td>
+                      <td>
+                        <div class="text-body-2 font-weight-medium">
+                          {{ row.process.name }}
+                        </div>
+                        <div class="d-md-none text-caption text-medium-emphasis">
+                          {{ row.process.department_name || 'Chưa gán phòng ban' }}
+                        </div>
+                      </td>
+                      <td class="text-body-2 d-none d-md-table-cell">
+                        {{ row.process.department_name || 'Chưa gán' }}
+                      </td>
+                      <td>
+                        <v-select
+                          :model-value="row.process.layer_scope || 'SINGLE'"
+                          :items="layerScopeOptions"
+                          item-title="label"
+                          item-value="value"
                           density="compact"
                           variant="underlined"
                           hide-details
-                          suffix="s"
-                          class="tg-inline"
                           @update:model-value="
-                            updateProcessStandardTime(index, $event)
+                            updateProcessScope(row.index, $event)
                           "
                         />
-                      </div>
-                      <div
-                        v-if="process.layer_times?.scope === 'BOTH'"
-                        class="text-caption text-medium-emphasis"
-                      >
-                        TOP {{ process.layer_times.top_seconds ?? 0 }} +
-                        BOTTOM {{ process.layer_times.bottom_seconds ?? 0 }}
-                      </div>
-                    </td>
-                    <td class="text-right process-actions">
-                      <v-btn
-                        icon="mdi-drag-vertical"
-                        size="x-small"
-                        variant="text"
-                        class="drag-handle"
-                        title="Giữ và kéo để đổi thứ tự"
-                        @pointerdown.prevent="startProcessDrag($event, index)"
-                        @pointermove="onProcessDragMove($event)"
-                        @pointerup="endProcessDrag($event)"
-                        @pointercancel="cancelProcessDrag"
-                        @keydown.up.prevent="moveProcess(index, -1)"
-                        @keydown.down.prevent="moveProcess(index, 1)"
-                      />
-                      <v-btn
-                        icon="mdi-close"
-                        size="x-small"
-                        variant="text"
-                        color="error"
-                        @click="removeProcess(index)"
-                      />
-                    </td>
-                  </tr>
+                      </td>
+                      <td>
+                        <v-select
+                          :model-value="row.process.mode"
+                          :items="processModeOptions"
+                          item-title="label"
+                          item-value="value"
+                          density="compact"
+                          variant="underlined"
+                          hide-details
+                          @update:model-value="
+                            updateProcessMode(row.index, $event)
+                          "
+                        />
+                      </td>
+                      <td class="text-right text-body-2">
+                        <div class="d-flex align-center justify-end ga-1">
+                          <v-text-field
+                            :model-value="row.process.standard_time_seconds"
+                            type="number"
+                            min="0"
+                            step="1"
+                            density="compact"
+                            variant="underlined"
+                            hide-details
+                            suffix="s"
+                            class="tg-inline"
+                            @update:model-value="
+                              updateProcessStandardTime(row.index, $event)
+                            "
+                          />
+                        </div>
+                        <div
+                          v-if="row.process.layer_times?.scope === 'BOTH'"
+                          class="text-caption text-medium-emphasis"
+                        >
+                          TOP {{ row.process.layer_times.top_seconds ?? 0 }} +
+                          BOTTOM {{ row.process.layer_times.bottom_seconds ?? 0 }}
+                        </div>
+                      </td>
+                      <td class="text-right process-actions">
+                        <v-btn
+                          icon="mdi-drag-vertical"
+                          size="x-small"
+                          variant="text"
+                          class="drag-handle"
+                          title="Giữ và kéo để đổi thứ tự"
+                          @pointerdown.prevent="
+                            startProcessDrag($event, row.index)
+                          "
+                          @pointermove="onProcessDragMove($event)"
+                          @pointerup="endProcessDrag($event)"
+                          @pointercancel="cancelProcessDrag"
+                          @keydown.up.prevent="moveProcess(row.index, -1)"
+                          @keydown.down.prevent="moveProcess(row.index, 1)"
+                        />
+                        <v-btn
+                          icon="mdi-close"
+                          size="x-small"
+                          variant="text"
+                          color="error"
+                          @click="removeProcess(row.index)"
+                        />
+                      </td>
+                    </tr>
+                  </template>
                 </tbody>
               </v-table>
 
@@ -464,6 +482,7 @@ const selectedProcesses = ref([]);
 const processDragIndex = ref(null);
 const processDragOverIndex = ref(null);
 const jobItems = ref([]);
+const departments = ref([]);
 const processTemplates = ref([]);
 const selectedTemplateId = ref(null);
 const autoDepartmentId = ref(null);
@@ -584,6 +603,7 @@ function applyProcessTemplate(id) {
     }
     rows.push({
       name: job.name,
+      group_name: job.group_name || '',
       department_name: departmentName,
       department_id: job.department_id ?? null,
       standard_time_seconds: seconds,
@@ -597,6 +617,7 @@ function applyProcessTemplate(id) {
     });
   }
   selectedProcesses.value = rows;
+  normalizeSelectedProcesses();
   syncProcessThroughputTimes();
   message.value = `Đã áp quy trình chuẩn ${template.name}`;
   snackbarSuccess.value = true;
@@ -727,22 +748,31 @@ function onScopeInput() {
   autoScopeName.value = '';
 }
 
-function onDepartmentInput() {
-  autoDepartmentId.value = null;
+function onDepartmentInput(value) {
+  const name = String(value || '').trim();
+  const department = departments.value.find(
+    (item) => String(item.name || '').trim() === name
+  );
+  autoDepartmentId.value = department?.id ?? null;
   autoJobName.value = '';
   departmentAutoFilled.value = false;
 }
 
 onMounted(async () => {
-  const [jobs, templates] = await Promise.allSettled([
+  const [jobs, templates, depts] = await Promise.allSettled([
     api.listJobItems(),
     api.listProcessTemplates(),
+    api.listDepartments(),
   ]);
   jobItems.value =
     jobs.status === 'fulfilled' && Array.isArray(jobs.value) ? jobs.value : [];
   processTemplates.value =
     templates.status === 'fulfilled' && Array.isArray(templates.value)
       ? templates.value
+      : [];
+  departments.value =
+    depts.status === 'fulfilled' && Array.isArray(depts.value)
+      ? depts.value
       : [];
 });
 
@@ -752,6 +782,40 @@ const usedDepartments = computed(() => {
     .filter((name) => name);
   return [...new Set(names)];
 });
+
+const departmentOptions = computed(() =>
+  departments.value.map((department) => ({
+    id: department.id,
+    name: department.name,
+  }))
+);
+
+function processGroup(process) {
+  return String(process?.group_name || '').trim() || 'Chưa phân nhóm';
+}
+
+const processRows = computed(() => {
+  const groups = new Map();
+  selectedProcesses.value.forEach((process, index) => {
+    const group = processGroup(process);
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push({ type: 'item', process, index });
+  });
+  return Array.from(groups, ([group, rows]) => [
+    { type: 'header', group, key: `header-${group}` },
+    ...rows.map((row) => ({ ...row, key: `process-${row.index}` })),
+  ]).flat();
+});
+
+function normalizeSelectedProcesses() {
+  const groups = new Map();
+  for (const process of selectedProcesses.value) {
+    const group = processGroup(process);
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(process);
+  }
+  selectedProcesses.value = Array.from(groups.values()).flat();
+}
 
 function addManualProcess() {
   const name = newProcessName.value.trim();
@@ -773,6 +837,7 @@ function addManualProcess() {
   const manualTime = Math.max(0, Number(newProcessManualTime.value) || 0);
   selectedProcesses.value.push({
     name,
+    group_name: findJobByName(name)?.group_name || '',
     department_name: departmentName,
     department_id: autoDepartmentId.value,
     standard_time_seconds: displayedTime,
@@ -794,6 +859,7 @@ function addManualProcess() {
   if (departmentName && departmentAvailability[departmentName] === undefined) {
     departmentAvailability[departmentName] = 0;
   }
+  normalizeSelectedProcesses();
   syncProcessThroughputTimes();
   newProcessName.value = '';
   newProcessDepartment.value = '';
@@ -850,6 +916,7 @@ function removeProcess(index) {
   if (!stillUsed && removed.department_name) {
     delete departmentAvailability[removed.department_name];
   }
+  normalizeSelectedProcesses();
 }
 
 function moveProcess(index, delta) {
@@ -858,6 +925,7 @@ function moveProcess(index, delta) {
   const list = [...selectedProcesses.value];
   [list[index], list[target]] = [list[target], list[index]];
   selectedProcesses.value = list;
+  normalizeSelectedProcesses();
 }
 
 function moveProcessTo(from, to) {
@@ -866,6 +934,7 @@ function moveProcessTo(from, to) {
   const [moved] = list.splice(from, 1);
   list.splice(to, 0, moved);
   selectedProcesses.value = list;
+  normalizeSelectedProcesses();
 }
 
 function startProcessDrag(event, index) {

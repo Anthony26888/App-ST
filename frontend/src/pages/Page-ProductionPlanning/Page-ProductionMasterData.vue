@@ -98,6 +98,17 @@
                   {{ item.code }}
                 </v-chip>
               </template>
+              <template #item.group_name="{ item }">
+                <v-chip
+                  v-if="item.group_name"
+                  size="x-small"
+                  variant="tonal"
+                  color="secondary"
+                >
+                  {{ item.group_name }}
+                </v-chip>
+                <span v-else class="text-caption text-medium-emphasis">—</span>
+              </template>
               <template #item.work_type="{ item }">
                 <v-chip
                   size="x-small"
@@ -305,6 +316,18 @@
           />
         </v-col>
         <v-col cols="12">
+          <v-combobox
+            v-model="jobForm.group_name"
+            :items="jobGroupOptions"
+            label="Nhóm nghiệp vụ"
+            density="compact"
+            variant="outlined"
+            hide-details
+            clearable
+            prepend-inner-icon="mdi-shape-outline"
+          />
+        </v-col>
+        <v-col cols="12">
           <v-select
             v-model="jobForm.work_type"
             :items="workTypeOptions"
@@ -431,7 +454,7 @@
 
     <BaseDialog
       v-model="processTemplateDialog"
-      max-width="720"
+      max-width="1100"
       :title="processTemplateForm.id ? 'Sửa quy trình chuẩn' : 'Thêm quy trình chuẩn'"
       :icon="processTemplateForm.id ? 'mdi-pencil' : 'mdi-plus'"
       :fullscreen="mdAndDown"
@@ -482,9 +505,10 @@
         <v-col cols="12" sm="9">
           <v-select
             v-model="newTemplateJobId"
-            :items="jobItems.filter((item) => item.is_active)"
-            item-title="name"
+            :items="templateJobOptions"
+            item-title="title"
             item-value="id"
+            item-type="type"
             label="Chọn nghiệp vụ"
             density="compact"
             variant="outlined"
@@ -522,60 +546,72 @@
               </tr>
             </thead>
             <tbody>
-              <tr
-                v-for="(item, index) in processTemplateForm.items"
-                :key="`${item.job_item_id}-${index}`"
-                :data-template-row="index"
-                :class="{
-                  'drag-source': dragIndex === index,
-                  'drag-target':
-                    dragOverIndex === index && dragIndex !== index,
-                }"
-              >
-                <td>{{ index + 1 }}</td>
-                <td>{{ templateItemName(item) }}</td>
-                <td>{{ templateItemDepartment(item) }}</td>
-                <td>
-                  <v-chip
-                    size="x-small"
-                    variant="tonal"
-                    :color="layerScopeColor(templateItemLayerScope(item))"
-                  >
-                    {{ layerScopeLabels[templateItemLayerScope(item)] || 'Chung' }}
-                  </v-chip>
-                </td>
-                <td>
-                  <v-chip
-                    size="x-small"
-                    variant="tonal"
-                    :color="workTypeColor(templateItemWorkType(item))"
-                  >
-                    {{ formatWorkType(templateItemWorkType(item)) }}
-                  </v-chip>
-                </td>
-                <td class="text-right">
-                  <v-btn
-                    icon="mdi-drag-vertical"
-                    size="x-small"
-                    variant="text"
-                    class="drag-handle"
-                    title="Giữ và kéo để đổi thứ tự"
-                    @pointerdown.prevent="startTemplateDrag($event, index)"
-                    @pointermove="onTemplateDragMove($event)"
-                    @pointerup="endTemplateDrag($event)"
-                    @pointercancel="cancelTemplateDrag"
-                    @keydown.up.prevent="moveTemplateItem(index, -1)"
-                    @keydown.down.prevent="moveTemplateItem(index, 1)"
-                  />
-                  <v-btn
-                    icon="mdi-close"
-                    size="x-small"
-                    variant="text"
-                    color="error"
-                    @click="processTemplateForm.items.splice(index, 1)"
-                  />
-                </td>
-              </tr>
+              <template v-for="row in templateRows" :key="row.key">
+                <tr v-if="row.type === 'header'" class="bg-grey-lighten-4">
+                  <td colspan="6" class="py-1 font-weight-bold text-subtitle-2">
+                    {{ row.group }}
+                  </td>
+                </tr>
+                <tr
+                  v-else
+                  :data-template-row="row.index"
+                  :class="{
+                    'drag-source': dragIndex === row.index,
+                    'drag-target':
+                      dragOverIndex === row.index &&
+                      dragIndex !== row.index,
+                  }"
+                >
+                  <td>{{ row.index + 1 }}</td>
+                  <td>{{ templateItemName(row.item) }}</td>
+                  <td>{{ templateItemDepartment(row.item) }}</td>
+                  <td>
+                    <v-chip
+                      size="x-small"
+                      variant="tonal"
+                      :color="layerScopeColor(templateItemLayerScope(row.item))"
+                    >
+                      {{
+                        layerScopeLabels[templateItemLayerScope(row.item)] ||
+                        'Chung'
+                      }}
+                    </v-chip>
+                  </td>
+                  <td>
+                    <v-chip
+                      size="x-small"
+                      variant="tonal"
+                      :color="workTypeColor(templateItemWorkType(row.item))"
+                    >
+                      {{ formatWorkType(templateItemWorkType(row.item)) }}
+                    </v-chip>
+                  </td>
+                  <td class="text-right">
+                    <v-btn
+                      icon="mdi-drag-vertical"
+                      size="x-small"
+                      variant="text"
+                      class="drag-handle"
+                      title="Giữ và kéo để đổi thứ tự"
+                      @pointerdown.prevent="
+                        startTemplateDrag($event, row.index)
+                      "
+                      @pointermove="onTemplateDragMove($event)"
+                      @pointerup="endTemplateDrag($event)"
+                      @pointercancel="cancelTemplateDrag"
+                      @keydown.up.prevent="moveTemplateItem(row.index, -1)"
+                      @keydown.down.prevent="moveTemplateItem(row.index, 1)"
+                    />
+                    <v-btn
+                      icon="mdi-close"
+                      size="x-small"
+                      variant="text"
+                      color="error"
+                      @click="removeTemplateItem(row.index)"
+                    />
+                  </td>
+                </tr>
+              </template>
             </tbody>
           </v-table>
           <div v-else class="text-caption text-medium-emphasis py-3">
@@ -840,7 +876,7 @@
 </template>
 
 <script setup>
-import { nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import AppDataTable from '@/components/App-DataTable.vue';
 import InputSearch from '@/components/Input-Search.vue';
 import PageHeader from '@/components/Page-Header.vue';
@@ -980,6 +1016,7 @@ const jobForm = reactive({
   keywords: '',
   description: '',
   department_id: null,
+  group_name: '',
   time_unit: null,
   quantity_type: null,
   quantity_per_unit: null,
@@ -1008,6 +1045,51 @@ const newTemplateJobId = ref(null);
 const dragIndex = ref(null);
 const dragOverIndex = ref(null);
 
+const jobGroupOptions = computed(() =>
+  Array.from(
+    new Set(
+      jobItems.value
+        .map((item) => String(item.group_name || '').trim())
+        .filter(Boolean),
+    ),
+  ).sort()
+);
+
+const templateJobOptions = computed(() => {
+  const groups = new Map();
+  for (const job of jobItems.value.filter((item) => item.is_active)) {
+    const key = String(job.group_name || '').trim() || 'Khác';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(job);
+  }
+  return Array.from(groups, ([group, jobs]) => [
+    {
+      type: 'subheader',
+      title: group,
+      props: {
+        class: 'bg-grey-lighten-4 text-caption font-weight-bold text-primary py-1',
+      },
+    },
+    ...jobs.map((job) => ({ ...job, type: 'item', title: job.name })),
+  ]).flat();
+});
+
+const templateRows = computed(() => {
+  const groups = new Map();
+  processTemplateForm.items.forEach((item, index) => {
+    const group = templateItemGroup(item) || 'Chưa phân nhóm';
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push({ type: 'item', item, index });
+  });
+  return Array.from(groups, ([group, rows]) => [
+    { type: 'header', group, key: `header-${group}` },
+    ...rows.map((row) => ({
+      ...row,
+      key: `item-${row.item.job_item_id}-${row.index}`,
+    })),
+  ]).flat();
+});
+
 const departmentHeaders = [
   { title: 'Mã', key: 'code', sortable: true },
   { title: 'Tên phòng ban', key: 'name', sortable: true },
@@ -1019,6 +1101,7 @@ const departmentHeaders = [
 const jobHeaders = [
   { title: 'Mã', key: 'code', sortable: true },
   { title: 'Tên nghiệp vụ', key: 'name', sortable: true },
+  { title: 'Nhóm', key: 'group_name', sortable: true },
   { title: 'Phòng ban', key: 'department_name', sortable: true },
   { title: 'Hình thức', key: 'work_type' },
   { title: 'Phạm vi lớp', key: 'layer_scope' },
@@ -1076,6 +1159,11 @@ function templateItemWorkType(item) {
 function templateItemLayerScope(item) {
   const job = findTemplateJob(item);
   return item?.job_layer_scope || job?.layer_scope || 'SINGLE';
+}
+
+function templateItemGroup(item) {
+  const job = findTemplateJob(item);
+  return item?.job_group_name || job?.group_name || '';
 }
 
 function formatTemplateStepName(item) {
@@ -1214,6 +1302,7 @@ function openJobItem(item = null) {
     keywords: item?.keywords ?? '',
     description: item?.description ?? '',
     department_id: item?.department_id ?? null,
+    group_name: item?.group_name ?? '',
     time_unit: item?.time_unit ?? null,
     quantity_type: item?.quantity_type ?? null,
     quantity_per_unit: item?.quantity_per_unit ?? null,
@@ -1233,6 +1322,7 @@ async function saveJobItem() {
       keywords: jobForm.keywords,
       description: jobForm.description,
       department_id: jobForm.department_id ?? null,
+      group_name: jobForm.group_name || null,
       time_unit: jobForm.time_unit || null,
       quantity_type: jobForm.quantity_type || null,
       quantity_per_unit:
@@ -1276,7 +1366,23 @@ function openProcessTemplate(item = null) {
     })),
   });
   newTemplateJobId.value = null;
+  normalizeTemplateItems();
   processTemplateDialog.value = true;
+}
+
+function normalizeTemplateItems() {
+  const groups = new Map();
+  for (const item of processTemplateForm.items) {
+    const group = templateItemGroup(item) || 'Chưa phân nhóm';
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(item);
+  }
+  processTemplateForm.items = Array.from(groups.values()).flat();
+}
+
+function removeTemplateItem(index) {
+  processTemplateForm.items.splice(index, 1);
+  normalizeTemplateItems();
 }
 
 function addTemplateItem() {
@@ -1290,8 +1396,10 @@ function addTemplateItem() {
     department_name: job?.department_name,
     job_work_type: job?.work_type,
     job_layer_scope: job?.layer_scope,
+    job_group_name: job?.group_name,
   });
   newTemplateJobId.value = null;
+  normalizeTemplateItems();
 }
 
 function moveTemplateItem(index, delta) {
@@ -1300,6 +1408,7 @@ function moveTemplateItem(index, delta) {
   const list = [...processTemplateForm.items];
   [list[index], list[target]] = [list[target], list[index]];
   processTemplateForm.items = list;
+  normalizeTemplateItems();
 }
 
 function moveTemplateItemTo(from, to) {
@@ -1308,6 +1417,7 @@ function moveTemplateItemTo(from, to) {
   const [moved] = list.splice(from, 1);
   list.splice(to, 0, moved);
   processTemplateForm.items = list;
+  normalizeTemplateItems();
 }
 
 function startTemplateDrag(event, index) {
