@@ -460,8 +460,8 @@
               <v-row dense class="mb-3">
                 <v-col cols="12" sm="6" md="3">
                   <CardStatistic
-                    title="Tổng giá gia công / board"
-                    :value="formatMoney(itemsSubtotalPerBoard)"
+                    title="Tổng giá PCBA"
+                    :value="formatMoney(pcbaPerBoard)"
                     icon="mdi-cash-multiple"
                     color="primary"
                   />
