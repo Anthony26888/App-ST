@@ -74,8 +74,13 @@
             color="success"
             prepend-icon="mdi-microsoft-excel"
             class="text-caption ms-2"
-            :disabled="!selectedQuoteIds.length"
+            :disabled="!canExportAccepted"
             :loading="exporting"
+            :title="
+              canExportAccepted
+                ? `Xuất ${selectedQuoteIds.length} báo giá đã Chấp nhận`
+                : exportDisabledReason
+            "
             @click="exportSelectedQuotes"
           >
             Xuất Excel gộp ({{ selectedQuoteIds.length }})
@@ -460,7 +465,7 @@ const Url = import.meta.env.VITE_API_URL;
 const router = useRouter();
 const levelUser = localStorage.getItem('LevelUser');
 const isAdminOrSale = computed(() =>
-  ['Admin', 'Quản lý kinh doanh'].includes(levelUser)
+  ['Admin', 'Quản lý kinh doanh', 'Kinh doanh'].includes(levelUser)
 );
 
 const quotes = ref([]);
@@ -532,6 +537,31 @@ const totalAccepted = computed(() =>
     .reduce((sum, item) => sum + (Number(item.total) || 0), 0)
 );
 
+const selectedQuotes = computed(() =>
+  quotes.value.filter((quote) => selectedQuoteIds.value.includes(quote.id))
+);
+
+const canExportAccepted = computed(
+  () =>
+    selectedQuoteIds.value.length > 0 &&
+    selectedQuotes.value.length === selectedQuoteIds.value.length &&
+    selectedQuotes.value.every((quote) => quote.status === 'Chấp nhận')
+);
+
+const exportDisabledReason = computed(() => {
+  if (!selectedQuoteIds.value.length) return 'Chưa chọn báo giá nào';
+  if (selectedQuotes.value.length !== selectedQuoteIds.value.length) {
+    return 'Có báo giá không còn trong danh sách';
+  }
+  const notAccepted = selectedQuotes.value.filter(
+    (quote) => quote.status !== 'Chấp nhận'
+  );
+  if (notAccepted.length) {
+    return `Chỉ xuất các báo giá đã Chấp nhận (${notAccepted.length} báo giá chưa đạt)`;
+  }
+  return '';
+});
+
 const editAffectedCount = computed(() => {
   const name = String(editForm.value.customer_name || '').trim();
   if (!name) return 0;
@@ -583,16 +613,16 @@ async function loadQuotes() {
 }
 
 function goCreate() {
+  sessionStorage.removeItem('quotationDraftId');
+  sessionStorage.removeItem('quotationDraftQuoteNo');
   router.push('/Bao-gia/Tao-moi');
 }
 
 function goCreateForCustomer(customerName) {
   const name = String(customerName || '').trim();
-  if (!name) {
-    goCreate();
-    return;
-  }
-  router.push({
+  goCreate();
+  if (!name) return;
+  router.replace({
     path: '/Bao-gia/Tao-moi',
     query: { customer_name: name },
   });

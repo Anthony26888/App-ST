@@ -43,7 +43,7 @@ function text(value) {
 }
 
 function round2(value) {
-  return Math.round((Number(value) || 0) * 100) / 100;
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
 function chunk(values, size) {

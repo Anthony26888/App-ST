@@ -19,7 +19,7 @@ function toNumber(value, fallback = 0) {
 }
 
 function round2(value) {
-  return Math.round((Number(value) || 0) * 100) / 100;
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
 function applyPriceAdjustToRows(rows, priceAdjustPercent) {
@@ -38,12 +38,12 @@ function applyPriceAdjustToRows(rows, priceAdjustPercent) {
     const unitBase =
       toNumber(row?.unit_price_usd) || (qty > 0 ? baseForUnit / qty : 0);
     const factor = Math.max(0, 1 + percent / 100 + taxPercent / 100);
-    const unit = unitBase * factor;
+    const unit = round2(unitBase * factor);
     return {
       ...row,
       unit_price_usd: unit,
       price_adjust_percent: percent,
-      extended_price_usd: unit * qty,
+      extended_price_usd: round2(unit * qty),
     };
   });
 }
@@ -58,7 +58,7 @@ function computeComponentTotal(prices, importRow, priceAdjustPercent = 0) {
   return {
     total_usd: round2(totalUsd),
     exchange_rate: exchangeRate,
-    total_vnd: exchangeRate > 0 ? Math.round(totalUsd * exchangeRate) : 0,
+    total_vnd: exchangeRate > 0 ? round2(totalUsd * exchangeRate) : 0,
   };
 }
 

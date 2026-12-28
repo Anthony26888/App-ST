@@ -219,9 +219,13 @@
       class="mb-3"
     >
       Chưa kết nối DigiKey — sẽ lấy giá từ Mouser.
-      <router-link to="/Cai-dat" class="text-primary font-weight-medium">
+      <a
+        href="#"
+        class="text-primary font-weight-medium"
+        @click.prevent="emit('open-connection')"
+      >
         Vào Cài đặt
-      </router-link>
+      </a>
       nếu muốn dùng DigiKey.
     </v-alert>
     <v-alert
@@ -232,9 +236,13 @@
       class="mb-3"
     >
       Chưa kết nối DigiKey hoặc Mouser.
-      <router-link to="/Cai-dat" class="text-primary font-weight-medium">
+      <a
+        href="#"
+        class="text-primary font-weight-medium"
+        @click.prevent="emit('open-connection')"
+      >
         Vào Cài đặt để kết nối
-      </router-link>
+      </a>
       hoặc dùng file myLists.xlsx.
     </v-alert>
     <v-alert
@@ -250,14 +258,27 @@
     </v-alert>
 
     <v-row class="mb-3">
-      <v-col cols="12" sm="6" :md="pcbCost !== null ? 4 : 4">
+      <v-col cols="12" sm="6" :md="pcbCost !== null ? 3 : 4">
         <CardStatistic
-          title="Tổng giá linh kiện / board"
+          title="Tổng giá linh kiện"
           :value="formatUsd(componentGrandTotal)"
           icon="mdi-currency-usd"
           color="success"
           :subtitle="
             formatMoney(componentGrandTotal * (Number(exchangeRate) || 0))
+          "
+        />
+      </v-col>
+      <v-col cols="12" sm="6" :md="pcbCost !== null ? 3 : 4">
+        <CardStatistic
+          title="Tổng giá linh kiện / board"
+          :value="formatUsd(componentGrandTotalPerBoardCard)"
+          icon="mdi-currency-usd"
+          color="teal"
+          :subtitle="
+            formatMoney(
+              componentGrandTotalPerBoardCard * (Number(exchangeRate) || 0)
+            )
           "
         />
       </v-col>
@@ -272,7 +293,7 @@
           "
         />
       </v-col> -->
-      <v-col cols="12" sm="6" :md="pcbCost !== null ? 4 : 4">
+      <v-col cols="12" sm="6" :md="pcbCost !== null ? 3 : 4">
         <CardStatistic
           title="Trạng thái"
           :value="`${componentPricedCount} / ${componentPrices.length} có giá`"
@@ -288,13 +309,21 @@
           "
         />
       </v-col>
-      <v-col v-if="pcbCost !== null" cols="12" sm="6" md="4">
+      <v-col v-if="pcbCost !== null" cols="12" sm="6" md="3">
         <CardStatistic
           title="Giá PCB"
-          :value="formatMoney(pcbCost)"
+          :value="
+            formatUsd(
+              Number(exchangeRate) > 0
+                ? pcbCost / Number(exchangeRate)
+                : pcbCost
+            )
+          "
           icon="mdi-artboard"
           color="deep-orange"
-          subtitle="Chi phí PCB / board"
+          :subtitle="
+            Number(exchangeRate) > 0 ? formatMoney(pcbCost) : ''
+          "
         />
       </v-col>
     </v-row>
@@ -328,7 +357,7 @@
       v-if="componentPrices.length"
       class="text-caption text-medium-emphasis mb-2 px-1"
     >
-      Giá linh kiện tính cho 1 board (SL = SL/board).
+      Thành tiền = Đơn giá × SL cần mua tổng (SL/board × số board); tổng báo giá vẫn tính cho 1 board.
     </div>
 
     <AppDataTable
@@ -370,6 +399,14 @@
       </template>
       <template #[`item.digikey_pn`]="{ item }">
         <span class="text-caption">{{ item.digikey_pn || '—' }}</span>
+      </template>
+      <template #[`item.quantity_purchased`]="{ item }">
+        <span class="text-caption">{{ formatQty(item.quantity_purchased) }}</span>
+      </template>
+      <template #[`item.quantity_total`]="{ item }">
+        <span class="font-weight-medium">{{
+          formatQty(item.quantity_total)
+        }}</span>
       </template>
       <template #[`item.unit_price_usd`]="{ item }">
         <div class="d-flex align-center ga-1">
@@ -494,15 +531,6 @@
         </v-col>
         <v-col cols="12" md="6">
           <v-text-field
-            v-model="manualForm.reference_designator"
-            label="Designator"
-            variant="outlined"
-            density="compact"
-            hide-details
-          />
-        </v-col>
-        <v-col cols="12" md="6">
-          <v-text-field
             v-model="manualForm.manufacturer"
             label="NSX"
             variant="outlined"
@@ -545,8 +573,18 @@
         </v-col>
         <v-col cols="12" md="4">
           <v-text-field
+            :model-value="formatQty(manualTotalQty)"
+            label="SL cần mua tổng"
+            variant="outlined"
+            density="compact"
+            hide-details
+            readonly
+          />
+        </v-col>
+        <v-col cols="12" md="4">
+          <v-text-field
             :model-value="formatUsd(manualPreviewTotal)"
-            label="Thành tiền/board"
+            label="Thành tiền"
             variant="outlined"
             density="compact"
             hide-details
@@ -628,11 +666,16 @@
       title="Nhập giá PCB"
       icon="mdi-artboard"
     >
-      <InputMoney
-        v-model="pcbForm.amount"
-        label="Số tiền PCB"
-        suffix="đ"
-        :min="0"
+      <v-text-field
+        v-model.number="pcbForm.amount"
+        label="Giá PCB (USD)"
+        type="number"
+        min="0"
+        step="any"
+        prefix="$"
+        variant="outlined"
+        density="compact"
+        hide-details
       />
       <template #actions>
         <ButtonCancel @cancel="dialogPcb = false" />
@@ -649,21 +692,29 @@ import CardStatistic from '@/components/Card-Statistic.vue';
 import AppDataTable from '@/components/App-DataTable.vue';
 import BaseDialog from '@/components/BaseDialog.vue';
 import InputSearch from '@/components/Input-Search.vue';
-import InputMoney from '@/components/Input-Money.vue';
 import ButtonCancel from '@/components/Button-Cancel.vue';
 import ButtonSave from '@/components/Button-Save.vue';
 
 const props = defineProps({
-  quoteId: { type: [Number, String], required: true },
+  quoteId: { type: [Number, String], default: null, required: false },
   quoteNo: { type: String, default: '' },
   pcbCost: { type: Number, default: null },
+  boardQty: { type: Number, default: 1 },
+  previewItems: { type: Array, default: () => [] },
+  previewPriceBookId: { type: [Number, String], default: null },
+  previewExchangeRate: { type: Number, default: 0 },
 });
 const emit = defineEmits([
   'updated',
   'totals',
   'draft-expired',
   'pcb-cost-change',
+  'preview-change',
+  'open-connection',
 ]);
+const isPreview = computed(
+  () => props.quoteId == null || props.quoteId === '' || props.quoteId === 0
+);
 
 const Url = import.meta.env.VITE_API_URL;
 
@@ -705,7 +756,6 @@ const manualSaving = ref(false);
 const manualEditingId = ref(null);
 const manualForm = reactive({
   mpn: '',
-  reference_designator: '',
   manufacturer: '',
   description: '',
   quantity_per_board: 1,
@@ -718,16 +768,16 @@ const manualForm = reactive({
 
 const componentHeaders = [
   { title: 'STT', key: 'line_no', width: '60px' },
-  { title: 'Designator', key: 'reference_designator', width: '200px' },
   { title: 'MPN', key: 'mpn', width: '170px' },
   { title: 'Description', key: 'description', width: '220px' },
   // { title: 'Ảnh', key: 'image_url', width: '56px', sortable: false },
   { title: 'NSX', key: 'manufacturer', width: '120px' },
   { title: 'SL mua/board', key: 'quantity_purchased', width: '110px' },
+  { title: 'SL cần mua tổng', key: 'quantity_total', width: '130px' },
   { title: 'MOQ', key: 'moq', width: '80px' },
   { title: 'Pack Type', key: 'pack_type', width: '120px' },
   { title: 'Đơn giá', key: 'unit_price_usd', width: '150px' },
-  { title: 'Thành tiền/board', key: 'extended_price_usd', width: '140px' },
+  { title: 'Thành tiền', key: 'extended_price_usd', width: '140px' },
   { title: 'Tồn kho', key: 'availability', width: '100px' },
   { title: 'Trạng thái', key: 'match_status', width: '120px' },
   { title: 'Nguồn giá', key: 'price_source', width: '110px' },
@@ -755,35 +805,50 @@ const currentFilterLabel = computed(
       ?.title || 'Tất cả'
 );
 
+function round2(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
 const adjustedComponentPrices = computed(() => {
   const percent = Number(priceAdjustPercent.value) || 0;
+  const boards = Math.max(1, Math.round(Number(props.boardQty) || 1));
   return componentPrices.value.map((row) => {
     const qty =
       Number(row.quantity_purchased) || Number(row.quantity_requested) || 0;
+    const quantityTotal = round2(
+      Number(row.quantity_total) > 0 ? Number(row.quantity_total) : qty * boards
+    );
     const taxPercent = Math.max(0, Number(row.tax_percent) || 0);
     const taxFactor = 1 + taxPercent / 100;
     const baseForUnit =
       row.base_extended_price_usd != null
         ? Math.max(0, Number(row.base_extended_price_usd) || 0)
         : Math.max(0, Number(row.extended_price_usd) || 0) / taxFactor;
-    const unitBase =
-      Number(row.unit_price_usd) || (qty > 0 ? baseForUnit / qty : 0);
+    const unitBase = round2(
+      Number(row.unit_price_usd) || (qty > 0 ? baseForUnit / qty : 0)
+    );
     const factor = Math.max(
       0,
       1 + (Number(priceAdjustPercent.value) || 0) / 100 + taxPercent / 100
     );
-    const unit = unitBase * factor;
+    const unit = round2(unitBase * factor);
     return {
       ...row,
+      quantity_total: quantityTotal,
       unit_price_usd: unit,
       unit_price_base_usd: unitBase,
       price_adjust_percent: percent,
-      extended_price_usd: unit * qty,
+      extended_price_usd: round2(unit * quantityTotal),
+      extended_price_per_board_usd: round2(unit * qty),
     };
   });
 });
 
 async function savePriceAdjust(percent) {
+  if (isPreview.value) {
+    emitPreviewChange();
+    return;
+  }
   try {
     await axios.put(
       `${Url}/Quotation/Quotes/${props.quoteId}/ComponentPrices/PriceAdjust`,
@@ -820,8 +885,7 @@ const filteredComponentPrices = computed(() => {
         (row.mpn || '').toLowerCase().includes(q) ||
         (row.description || '').toLowerCase().includes(q) ||
         (row.digikey_pn || '').toLowerCase().includes(q) ||
-        (row.manufacturer || '').toLowerCase().includes(q) ||
-        (row.reference_designator || '').toLowerCase().includes(q)
+        (row.manufacturer || '').toLowerCase().includes(q)
     );
   }
   return result;
@@ -846,32 +910,50 @@ const componentMissingPriceCount = computed(
 );
 
 const componentNonStockTotal = computed(() =>
-  adjustedComponentPrices.value
-    .filter(
-      (row) =>
-        /non[- ]?stock/i.test(String(row.stock_status || '')) &&
-        Number(row.extended_price_usd) > 0
-    )
-    .reduce((sum, row) => sum + Number(row.extended_price_usd), 0)
+  round2(
+    adjustedComponentPrices.value
+      .filter(
+        (row) =>
+          /non[- ]?stock/i.test(String(row.stock_status || '')) &&
+          Number(row.extended_price_usd) > 0
+      )
+      .reduce((sum, row) => sum + Number(row.extended_price_usd), 0)
+  )
 );
 
 const componentGrandTotal = computed(() =>
-  adjustedComponentPrices.value.reduce(
-    (sum, row) => sum + (Number(row.extended_price_usd) || 0),
-    0
+  round2(
+    adjustedComponentPrices.value.reduce(
+      (sum, row) => sum + (Number(row.extended_price_usd) || 0),
+      0
+    )
+  )
+);
+
+const componentGrandTotalPerBoardCard = computed(() => {
+  const boards = Math.max(1, Math.round(Number(props.boardQty) || 1));
+  return round2(componentGrandTotal.value / boards);
+});
+
+const componentGrandTotalPerBoard = computed(() =>
+  round2(
+    adjustedComponentPrices.value.reduce(
+      (sum, row) => sum + (Number(row.extended_price_per_board_usd) || 0),
+      0
+    )
   )
 );
 
 function emitTotals() {
   const rate = Number(exchangeRate.value) || 0;
   emit('totals', {
-    total_usd: componentGrandTotal.value,
+    total_usd: componentGrandTotalPerBoard.value,
     exchange_rate: rate,
-    total_vnd: Math.round(componentGrandTotal.value * rate),
+    total_vnd: round2(componentGrandTotalPerBoard.value * rate),
   });
 }
 
-watch([componentGrandTotal, exchangeRate], emitTotals);
+watch([componentGrandTotalPerBoard, exchangeRate], emitTotals);
 
 // const hasComponentFile = computed(() =>
 //   Array.isArray(componentFile.value)
@@ -879,10 +961,15 @@ watch([componentGrandTotal, exchangeRate], emitTotals);
 //     : !!componentFile.value
 // );
 
-const manualPreviewTotal = computed(
-  () =>
+const manualTotalQty = computed(() =>
+  round2(
     (Number(manualForm.quantity_per_board) || 0) *
-    (Number(manualForm.unit_price_usd) || 0)
+      Math.max(1, Math.round(Number(props.boardQty) || 1))
+  )
+);
+
+const manualPreviewTotal = computed(() =>
+  round2(manualTotalQty.value * (Number(manualForm.unit_price_usd) || 0))
 );
 
 const manualSaveDisabled = computed(
@@ -892,6 +979,14 @@ const manualSaveDisabled = computed(
     !(Number(manualForm.quantity_per_board) > 0) ||
     !(Number(exchangeRate.value) > 0)
 );
+
+const qtyFormatter = new Intl.NumberFormat('vi-VN', {
+  maximumFractionDigits: 2,
+});
+
+function formatQty(value) {
+  return qtyFormatter.format(Number(value) || 0);
+}
 
 function formatMoney(value) {
   return `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(value) || 0))} đ`;
@@ -908,11 +1003,11 @@ const usdFormatter = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
   minimumFractionDigits: 2,
-  maximumFractionDigits: 10,
+  maximumFractionDigits: 2,
 });
 
 function formatUsd(value) {
-  return usdFormatter.format(Number(value) || 0);
+  return usdFormatter.format(round2(Number(value) || 0));
 }
 
 function hasOriginalPrice(item) {
@@ -995,12 +1090,16 @@ function priceSourceColor(source) {
 }
 
 function openPcbDialog() {
-  pcbForm.amount = Math.max(0, Number(props.pcbCost) || 0);
+  const rate = Number(exchangeRate.value) || 0;
+  const cost = Math.max(0, Number(props.pcbCost) || 0);
+  pcbForm.amount = rate > 0 ? round2(cost / rate) : round2(cost);
   dialogPcb.value = true;
 }
 
 function savePcb() {
-  const amount = Math.max(0, Math.round(Number(pcbForm.amount) || 0));
+  const rate = Number(exchangeRate.value) || 0;
+  const usd = Math.max(0, Number(pcbForm.amount) || 0);
+  const amount = rate > 0 ? round2(usd * rate) : round2(usd);
   emit('pcb-cost-change', amount);
   dialogPcb.value = false;
 }
@@ -1009,7 +1108,6 @@ function openManualDialog(row = null) {
   manualEditingId.value = row?.id ?? null;
   Object.assign(manualForm, {
     mpn: row?.mpn || row?.requested_mpn || row?.original_mpn || '',
-    reference_designator: row?.reference_designator || '',
     manufacturer: row?.manufacturer || '',
     description: row?.description || '',
     quantity_per_board:
@@ -1025,6 +1123,47 @@ function openManualDialog(row = null) {
 
 async function saveManualPrice() {
   if (manualSaveDisabled.value) return;
+  if (isPreview.value) {
+    const boards = Math.max(1, Math.round(Number(props.boardQty) || 1));
+    const qty = round2(Number(manualForm.quantity_per_board) || 0);
+    const unit = round2(Number(manualForm.unit_price_usd) || 0);
+    const row = {
+      id: manualEditingId.value ?? undefined,
+      line_no: manualEditingId.value ? undefined : null,
+      mpn: String(manualForm.mpn || '').trim(),
+      requested_mpn: String(manualForm.mpn || '').trim(),
+      original_mpn: String(manualForm.mpn || '').trim(),
+      manufacturer: String(manualForm.manufacturer || '').trim(),
+      description: String(manualForm.description || '').trim(),
+      quantity_requested: qty,
+      quantity_purchased: qty,
+      quantity_total: round2(qty * boards),
+      moq: round2(Number(manualForm.moq) || 0),
+      unit_price_usd: unit,
+      extended_price_usd: round2(qty * unit),
+      availability:
+        manualForm.availability === '' || manualForm.availability == null
+          ? null
+          : Number(manualForm.availability),
+      stock_status: String(manualForm.stock_status || '').trim(),
+      product_notes: String(manualForm.product_notes || '').trim(),
+      match_status: 'MATCHED',
+      matched_line_nos: [],
+      warnings: ['Giá nhập thủ công'],
+      price_source: 'manual',
+    };
+    if (manualEditingId.value != null) {
+      const idx = componentPrices.value.findIndex((r) => r.id === manualEditingId.value || r.line_no === manualEditingId.value);
+      if (idx >= 0) componentPrices.value[idx] = { ...componentPrices.value[idx], ...row, id: componentPrices.value[idx].id, line_no: componentPrices.value[idx].line_no };
+      else componentPrices.value.push(row);
+    } else {
+      componentPrices.value.push(row);
+    }
+    manualDialog.value = false;
+    emitTotals();
+    emitPreviewChange();
+    return;
+  }
   manualSaving.value = true;
   componentError.value = '';
   componentMessage.value = '';
@@ -1074,7 +1213,32 @@ function applyRequestError(error, fallback) {
   componentError.value = error.response?.data?.error || fallback;
 }
 
+function emitPreviewChange() {
+  if (!isPreview.value) return;
+  emit('preview-change', {
+    prices: adjustedComponentPrices.value.map((row) => ({
+      ...row,
+      unit_price_usd: round2(row.unit_price_usd),
+      extended_price_usd: round2(row.extended_price_usd),
+      extended_price_per_board_usd: round2(row.extended_price_per_board_usd),
+      quantity_total: round2(row.quantity_total),
+    })),
+    import: componentImport.value,
+    exchange_rate: Number(exchangeRate.value) || 0,
+    price_adjust_percent: Number(priceAdjustPercent.value) || 0,
+  });
+}
+
 async function loadComponentPrices() {
+  if (isPreview.value) {
+    exchangeRate.value = Math.max(
+      0,
+      Number(props.previewExchangeRate) || Number(exchangeRate.value) || 0
+    );
+    emitTotals();
+    emitPreviewChange();
+    return null;
+  }
   componentLoading.value = true;
   try {
     const { data } = await axios.get(
@@ -1125,6 +1289,37 @@ async function fetchDigikeyPrices(force = true) {
   componentError.value = '';
   componentMessage.value = '';
   try {
+    if (isPreview.value) {
+      const payloadItems = (props.previewItems || []).map((item, index) => ({
+        ...item,
+        line_no: Number(item.line_no) || index + 1,
+      }));
+      if (!payloadItems.length) {
+        componentError.value = 'Chưa có dòng BOM nào để lấy giá linh kiện';
+        return;
+      }
+      const { data } = await axios.post(
+        `${Url}/Quotation/ComponentPrices/PreviewFetch`,
+        {
+          items: payloadItems,
+          board_qty: Math.max(1, Math.round(Number(props.boardQty) || 1)),
+          price_book_id: props.previewPriceBookId || null,
+          price_adjust_percent: Number(priceAdjustPercent.value) || 0,
+          exchange_rate: Number(exchangeRate.value) || Number(props.previewExchangeRate) || 0,
+          force,
+        }
+      );
+      componentImport.value = data.import || null;
+      componentPrices.value = data.prices || [];
+      digikeyStatus.value = data.digikey_status || null;
+      mouserStatus.value = data.mouser_status || null;
+      exchangeRate.value =
+        Number(data.import?.exchange_rate) || Number(exchangeRate.value) || 0;
+      componentMessage.value = 'Đã lấy giá DigiKey/Mouser (preview, chưa lưu).';
+      emitTotals();
+      emitPreviewChange();
+      return;
+    }
     const { data } = await axios.post(
       `${Url}/Quotation/Quotes/${props.quoteId}/ComponentPrices/FetchDigiKey`,
       { force }
@@ -1137,7 +1332,12 @@ async function fetchDigikeyPrices(force = true) {
     await loadComponentPrices();
     emit('updated', data);
   } catch (error) {
-    applyRequestError(error, 'Không lấy được giá DigiKey/Mouser');
+    if (isPreview.value) {
+      componentError.value =
+        error.response?.data?.error || 'Không lấy được giá DigiKey/Mouser';
+    } else {
+      applyRequestError(error, 'Không lấy được giá DigiKey/Mouser');
+    }
   } finally {
     componentFetching.value = false;
   }
@@ -1205,6 +1405,11 @@ async function updateVcbRate() {
 
 async function saveExchangeRate() {
   if (exchangeRate.value == null || exchangeRate.value === '') return;
+  if (isPreview.value) {
+    emitTotals();
+    emitPreviewChange();
+    return;
+  }
   componentError.value = '';
   try {
     const rate = Number(exchangeRate.value) || 0;
@@ -1244,6 +1449,13 @@ async function deleteComponentPrices() {
   if (!window.confirm('Xoá toàn bộ dữ liệu giá linh kiện của báo giá này?')) {
     return;
   }
+  if (isPreview.value) {
+    componentPrices.value = [];
+    componentImport.value = null;
+    emitTotals();
+    emitPreviewChange();
+    return;
+  }
   try {
     await axios.delete(
       `${Url}/Quotation/Quotes/${props.quoteId}/ComponentPrices`
@@ -1268,6 +1480,26 @@ watch(
 );
 
 watch(
+  () => props.previewExchangeRate,
+  (value) => {
+    const rate = Number(value) || 0;
+    if (isPreview.value && rate > 0) {
+      exchangeRate.value = rate;
+      emitTotals();
+      emitPreviewChange();
+    }
+  }
+);
+
+watch(
+  () => props.previewItems,
+  () => {
+    if (isPreview.value) emitPreviewChange();
+  },
+  { deep: true }
+);
+
+watch(
   () => componentImport.value?.status,
   (status, previous) => {
     if (previous === 'running' && status && status !== 'running') {
@@ -1277,6 +1509,9 @@ watch(
 );
 
 onMounted(() => loadComponentPrices());
+
+defineExpose({ refreshForBoardQty: fetchDigikeyPrices });
+
 onUnmounted(() => {
   stopComponentPolling();
   if (priceAdjustTimer) clearTimeout(priceAdjustTimer);

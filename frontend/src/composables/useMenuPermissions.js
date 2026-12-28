@@ -128,9 +128,10 @@ const NAV_SECTIONS_BY_LEVEL = {
   'Quản lý kho': [2, 3],
   'Quản lý tổng': [1, 2, 3, 4, 5, 7],
   'Quản lý mua hàng ': [1, 2, 7],
-  'Quản lý kinh doanh': [2, 3, 7],
+  'Quản lý kinh doanh': [3, 7],
   'Quản lý kĩ thuật': [1, 3, 4, 5],
   'Quản lý sản xuất': [2, 3],
+  'Kinh doanh': [3, 7],
   Admin: [1, 2, 3, 4, 5, 6, 7],
   __default: [1, 2, 3, 4, 6],
 };

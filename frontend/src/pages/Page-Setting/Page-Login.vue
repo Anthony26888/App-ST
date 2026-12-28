@@ -312,6 +312,7 @@ const FetchUser = async () => {
       },
       'Quản lý tổng': { path: '/Du-an', title: 'Du-an' },
       'Thủ kho': { path: '/Ton-kho', title: 'Tồn kho' },
+      'Kinh doanh': { path: '/Bao-gia', title: 'Báo giá' },
       'Quản lý kinh doanh': { path: '/Bao-gia', title: 'Báo giá' },
       'Quản lý sản xuất': { path: '/Dư-an', title: 'Dự án' },
       'Quản lý kỹ thuật': { path: '/Bao-tri', title: 'Bảo trì' },

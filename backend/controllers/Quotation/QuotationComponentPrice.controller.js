@@ -28,6 +28,7 @@ const {
 } = require("../../services/Quotation/componentPriceTotals.service.js");
 const {
   applyQuoteComponentTaxes,
+  applyPreviewComponentTaxes,
 } = require("../../services/Quotation/componentTax.service.js");
 
 const all = (sql, params = []) =>
@@ -51,7 +52,7 @@ const run = (sql, params = []) =>
 const nowIso = () => new Date().toISOString();
 
 function round2(value) {
-  return Math.round((Number(value) || 0) * 100) / 100;
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
 function errorMessage(error) {
@@ -152,9 +153,9 @@ async function ensureImportRow(quoteId, exchangeRate) {
   );
 }
 
-function findBomMatch(items, mpn, existing, sameMpn) {
+function findBomMatch(items, mpn, existing, sameMpn, boardQty = 1) {
   const key = normalizeMpn(mpn);
-  const bom = buildBomLines(items, 1);
+  const bom = buildBomLines(items, boardQty);
   const line = key
     ? bom.lines.find(
         (item) =>
@@ -203,7 +204,7 @@ async function syncManualPriceToBom({ quote, priceRow, exchangeRate }) {
       skipped.push({ line_no: item.line_no, reason: `Đơn vị ${item.unit}` });
       continue;
     }
-    const unitPrice = Math.round(toNumber(priceRow.unit_price_usd) * rate);
+    const unitPrice = round2(toNumber(priceRow.unit_price_usd) * rate);
     const lineTotal = computeItemTotal(
       { ...item, unit_price: unitPrice },
       quote.board_qty,
@@ -269,7 +270,7 @@ async function getImportRow(quoteId) {
   );
 }
 
-function parsePriceRow(row) {
+function parsePriceRow(row, boardQty = 1) {
   const warnings = parseJson(row.warnings, []);
   const parsed = {
     ...row,
@@ -296,11 +297,24 @@ function parsePriceRow(row) {
       parsed.extended_price_usd = 0;
     }
   }
-  parsed.reference_unit_price_usd = toNumber(parsed.reference_unit_price_usd);
-  parsed.reference_extended_price_usd = toNumber(
-    parsed.reference_extended_price_usd,
+  parsed.unit_price_usd = round2(toNumber(parsed.unit_price_usd));
+  parsed.extended_price_usd = round2(toNumber(parsed.extended_price_usd));
+  parsed.reference_unit_price_usd = round2(
+    toNumber(parsed.reference_unit_price_usd),
   );
-  parsed.reference_moq = toNumber(parsed.reference_moq);
+  parsed.reference_extended_price_usd = round2(
+    toNumber(parsed.reference_extended_price_usd),
+  );
+  parsed.reference_moq = round2(toNumber(parsed.reference_moq));
+  const boards = Math.max(1, Math.round(toNumber(boardQty, 1)));
+  parsed.quantity_total = round2(
+    toNumber(parsed.quantity_total) ||
+      round2(
+        (toNumber(parsed.quantity_purchased) ||
+          toNumber(parsed.quantity_requested)) *
+          boards,
+      ),
+  );
   parsed.image_url = String(parsed.image_url || "").trim();
   parsed.thumbnail_url = String(
     parsed.thumbnail_url || parsed.image_url || "",
@@ -309,7 +323,7 @@ function parsePriceRow(row) {
   return parsed;
 }
 
-async function getPriceRows(quoteId) {
+async function getPriceRows(quoteId, boardQty = 1) {
   const rows = await all(
     `SELECT * FROM QuotationComponentPrices
      WHERE quotation_id = ?
@@ -319,10 +333,10 @@ async function getPriceRows(quoteId) {
        id ASC`,
     [quoteId],
   );
-  return applyQuoteComponentTaxes(quoteId, rows.map(parsePriceRow));
+  return applyQuoteComponentTaxes(quoteId, rows.map((row) => parsePriceRow(row, boardQty)));
 }
 
-function mergeManualRows(rows, manualRows) {
+function mergeManualRows(rows, manualRows, boardQty = 1) {
   if (!manualRows.length) return rows;
   const result = [...(rows || [])];
   for (const manual of manualRows) {
@@ -358,7 +372,8 @@ function mergeManualRows(rows, manualRows) {
   return result;
 }
 
-async function replacePriceRows(quoteId, rows, preserveManual = true) {
+async function replacePriceRows(quoteId, rows, preserveManual = true, boardQty = 1) {
+  const boards = Math.max(1, Math.round(toNumber(boardQty, 1)));
   const manualRows = preserveManual
     ? (
         await all(
@@ -367,19 +382,27 @@ async function replacePriceRows(quoteId, rows, preserveManual = true) {
            ORDER BY id ASC`,
           [quoteId],
         )
-      ).map(parsePriceRow)
+      ).map((row) => parsePriceRow(row, boards))
     : [];
-  const finalRows = mergeManualRows(rows, manualRows);
+  const finalRows = mergeManualRows(rows, manualRows, boards);
   await run(`DELETE FROM QuotationComponentPrices WHERE quotation_id = ?`, [
     quoteId,
   ]);
   const timestamp = nowIso();
   for (const row of finalRows) {
+    const quantityTotal = round2(
+      toNumber(row.quantity_total) ||
+        round2(
+          (toNumber(row.quantity_purchased) ||
+            toNumber(row.quantity_requested)) *
+            boards,
+        ),
+    );
     await run(
       `INSERT INTO QuotationComponentPrices
        (quotation_id, line_no, source_index, mpn, requested_mpn, original_mpn,
         manufacturer, description, digikey_pn, digikey_unique_id, mouser_pn,
-        quantity_requested, quantity_purchased, moq, pack_type, selected_pack_type,
+        quantity_requested, quantity_purchased, quantity_total, moq, pack_type, selected_pack_type,
         unit_price_usd, extended_price_usd, availability, quantity_available,
         stock_status, lead_time, lead_weeks, part_status, rohs_status,
         country_of_origin, us_tariff, unit_of_measure, customer_reference,
@@ -387,7 +410,7 @@ async function replacePriceRows(quoteId, rows, preserveManual = true) {
         warnings, price_source, image_url, thumbnail_url,
         reference_unit_price_usd, reference_extended_price_usd, reference_moq,
         imported_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         quoteId,
         row.line_no != null ? Number(row.line_no) : null,
@@ -402,11 +425,12 @@ async function replacePriceRows(quoteId, rows, preserveManual = true) {
         row.mouser_pn || "",
         toNumber(row.quantity_requested),
         toNumber(row.quantity_purchased),
+        quantityTotal,
         toNumber(row.moq),
         row.pack_type || "",
         row.selected_pack_type || "",
-        toNumber(row.unit_price_usd),
-        toNumber(row.extended_price_usd),
+        round2(toNumber(row.unit_price_usd)),
+        round2(toNumber(row.extended_price_usd)),
         row.availability != null ? Number(row.availability) : null,
         row.quantity_available != null ? Number(row.quantity_available) : null,
         row.stock_status || "",
@@ -427,9 +451,9 @@ async function replacePriceRows(quoteId, rows, preserveManual = true) {
           (toNumber(row.extended_price_usd) > 0 ? "mylists" : "none"),
         row.image_url || "",
         row.thumbnail_url || row.image_url || "",
-        toNumber(row.reference_unit_price_usd),
-        toNumber(row.reference_extended_price_usd),
-        toNumber(row.reference_moq),
+        round2(toNumber(row.reference_unit_price_usd)),
+        round2(toNumber(row.reference_extended_price_usd)),
+        round2(toNumber(row.reference_moq)),
         timestamp,
       ],
     );
@@ -468,12 +492,12 @@ async function setImportError(quoteId, message) {
   );
 }
 
-async function saveAutoResult(quoteId, fetched, rows, summary) {
+async function saveAutoResult(quoteId, fetched, rows, summary, boardQty = 1) {
   const timestamp = nowIso();
   const totalUsd = round2(summary.total_usd);
   await run("BEGIN");
   try {
-    await replacePriceRows(quoteId, rows);
+    await replacePriceRows(quoteId, rows, true, boardQty);
     await run(
       `INSERT INTO QuotationComponentImports
         (quotation_id, source, source_file, digikey_list_id, digikey_list_name,
@@ -534,7 +558,7 @@ async function saveManualResult(quote, sourceFile, rows, summary, exchangeRate) 
   const timestamp = nowIso();
   await run("BEGIN");
   try {
-    await replacePriceRows(quote.id, rows);
+    await replacePriceRows(quote.id, rows, true, quote.board_qty);
     await run(
       `INSERT INTO QuotationComponentImports
         (quotation_id, source, source_file, status, error_message, exchange_rate,
@@ -579,7 +603,7 @@ async function saveManualResult(quote, sourceFile, rows, summary, exchangeRate) 
   }
 }
 
-async function applyProductInfoFallback(rows) {
+async function applyProductInfoFallback(rows, boardQty = 1) {
   if (String(process.env.DIGIKEY_PRODUCTINFO_FALLBACK || "1") === "0") {
     return 0;
   }
@@ -591,6 +615,7 @@ async function applyProductInfoFallback(rows) {
     ),
   );
   if (!maxCalls) return 0;
+  const boards = Math.max(1, Math.round(toNumber(boardQty, 1)));
 
   const seen = new Set();
   let calls = 0;
@@ -609,7 +634,11 @@ async function applyProductInfoFallback(rows) {
 
     try {
       calls += 1;
-      const info = await productInfo.resolveProduct(mpn, row.quantity_requested);
+      const requestedTotal =
+        toNumber(row.quantity_total) ||
+        toNumber(row.quantity_requested) * boards ||
+        1;
+      const info = await productInfo.resolveProduct(mpn, requestedTotal);
       if (!info) {
         if (needsPrice) row.warnings.push("ProductInformation không có dữ liệu");
         continue;
@@ -641,12 +670,22 @@ async function applyProductInfoFallback(rows) {
         row.thumbnail_url || info.thumbnail_url || row.image_url || "";
 
       if (!hasMyListsPrice) {
-        const referenceExtended = toNumber(info.extended_price_usd);
-        const referenceUnit = toNumber(info.unit_price_usd);
+        const referenceTotal =
+          toNumber(info.quantity_total) ||
+          toNumber(info.quantity_purchased) ||
+          toNumber(info.quantity_requested);
+        const perBoard = round2(referenceTotal / boards);
+        const referenceUnit = round2(toNumber(info.unit_price_usd));
+        const referenceExtended = round2(referenceUnit * perBoard);
         if (referenceExtended > 0 || referenceUnit > 0) {
           row.reference_unit_price_usd = referenceUnit;
           row.reference_extended_price_usd = referenceExtended;
-          row.reference_moq = toNumber(info.moq);
+          row.reference_moq = round2(
+            Math.max(0, toNumber(info.moq) / boards),
+          );
+          row.quantity_total = referenceTotal || row.quantity_total;
+          row.quantity_requested = perBoard || row.quantity_requested;
+          row.quantity_purchased = perBoard || row.quantity_purchased;
           row.warnings.push(
             "Giá tham khảo ProductInformation (không tính tổng)",
           );
@@ -664,7 +703,7 @@ async function applyProductInfoFallback(rows) {
   return calls;
 }
 
-async function applyMouserFallback(rows) {
+async function applyMouserFallback(rows, boardQty = 1) {
   if (String(process.env.MOUSER_FALLBACK || "1") === "0") {
     return { calls: 0, applied: 0, errors: [] };
   }
@@ -673,6 +712,7 @@ async function applyMouserFallback(rows) {
   }
   const maxRows = Math.max(0, Number(process.env.MOUSER_MAX_PER_FETCH || 100));
   if (!maxRows) return { calls: 0, applied: 0, errors: [] };
+  const boards = Math.max(1, Math.round(toNumber(boardQty, 1)));
 
   const requests = [];
   const seen = new Set();
@@ -688,8 +728,9 @@ async function applyMouserFallback(rows) {
       mpn,
       manufacturer: row.manufacturer || "",
       quantity:
-        toNumber(row.quantity_purchased) ||
-        toNumber(row.quantity_requested) ||
+        toNumber(row.quantity_total) ||
+        toNumber(row.quantity_purchased) * boards ||
+        toNumber(row.quantity_requested) * boards ||
         1,
       row,
     });
@@ -716,17 +757,25 @@ async function applyMouserFallback(rows) {
       }
       continue;
     }
+    const total = round2(
+      toNumber(info.quantity_total) ||
+        toNumber(info.quantity_purchased) ||
+        toNumber(info.quantity_requested) ||
+        request.quantity,
+    );
+    const perBoard = round2(total / boards);
     row.mpn = row.mpn || info.mpn || "";
     row.requested_mpn = row.requested_mpn || info.requested_mpn || "";
     row.original_mpn = row.original_mpn || info.original_mpn || "";
     row.manufacturer = row.manufacturer || info.manufacturer || "";
     row.description = row.description || info.description || "";
     row.mouser_pn = info.mouser_pn || row.mouser_pn || "";
-    row.quantity_requested = info.quantity_requested;
-    row.quantity_purchased = info.quantity_purchased;
-    row.moq = info.moq;
-    row.unit_price_usd = info.unit_price_usd;
-    row.extended_price_usd = info.extended_price_usd;
+    row.quantity_requested = perBoard;
+    row.quantity_purchased = perBoard;
+    row.quantity_total = total;
+    row.moq = round2(Math.max(0, toNumber(info.moq) / boards));
+    row.unit_price_usd = round2(toNumber(info.unit_price_usd));
+    row.extended_price_usd = round2(row.unit_price_usd * perBoard);
     row.availability = info.availability ?? row.availability;
     row.quantity_available = info.quantity_available ?? row.quantity_available;
     row.stock_status = row.stock_status || info.stock_status || "";
@@ -812,9 +861,9 @@ async function runAutoFetch({
 
     const rows = buildAutoRows(fetched.apiParts || [], bom);
     if (!fetched.digikeyError) {
-      fetched.productInfoCalls = await applyProductInfoFallback(rows);
+      fetched.productInfoCalls = await applyProductInfoFallback(rows, quote.board_qty);
     }
-    const mouserResult = await applyMouserFallback(rows);
+    const mouserResult = await applyMouserFallback(rows, quote.board_qty);
     fetched.mouserCalls = mouserResult.calls;
 
     if (fetched.digikeyError) {
@@ -827,7 +876,7 @@ async function runAutoFetch({
 
     const summary = summarizeRows(rows);
     summary.bom_hash = bomHash;
-    await saveAutoResult(quote.id, fetched, rows, summary);
+    await saveAutoResult(quote.id, fetched, rows, summary, quote.board_qty);
     await recalculateQuoteTotals(quote.id);
 
     if (!fetched.digikeyError && oldListId && oldListId !== fetched.listId) {
@@ -889,7 +938,163 @@ async function runAutoFetch({
   }
 }
 
+async function buildPreviewRows({ username, items, boardQty, priceBookId, priceAdjustPercent = 0 }) {
+  const fakeQuote = {
+    id: "preview",
+    quote_no: "PREVIEW",
+    project_name: "Preview",
+    board_qty: boardQty,
+  };
+  const bom = buildBomLines(items, boardQty);
+  if (!bom.lines.length) {
+    const error = new Error("BOM không có linh kiện có MPN để lấy giá.");
+    error.status = 400;
+    throw error;
+  }
+  const status = await oauth.getStatus(username);
+  const digikeyConnected = Boolean(status.connected);
+  const mouserConfigured = mouser.isConfigured();
+  if (!digikeyConnected && !mouserConfigured) {
+    const error = new Error("Chưa kết nối DigiKey và chưa cấu hình Mouser.");
+    error.status = 409;
+    error.code = "DIGIKEY_NOT_CONNECTED";
+    throw error;
+  }
+  let fetched = {
+    listId: "",
+    listName: "",
+    apiParts: [],
+    calls: 0,
+    productInfoCalls: 0,
+    mouserCalls: 0,
+  };
+  let listIdForCleanup = "";
+  try {
+    if (digikeyConnected) {
+      try {
+        fetched = await myLists.fetchListPricing(username, fakeQuote, bom);
+        listIdForCleanup = fetched.listId || "";
+      } catch (digikeyError) {
+        if (!mouserConfigured) throw digikeyError;
+        fetched = {
+          listId: "",
+          listName: "",
+          apiParts: [],
+          calls: 0,
+          productInfoCalls: 0,
+          mouserCalls: 0,
+          digikeyError: errorMessage(digikeyError),
+        };
+      }
+    } else {
+      fetched.digikeyError = "Chưa kết nối DigiKey";
+    }
+    const rows = buildAutoRows(fetched.apiParts || [], bom);
+    if (!fetched.digikeyError) {
+      fetched.productInfoCalls = await applyProductInfoFallback(rows, boardQty);
+    }
+    const mouserResult = await applyMouserFallback(rows, boardQty);
+    fetched.mouserCalls = mouserResult.calls;
+    if (fetched.digikeyError) {
+      for (const row of rows) {
+        if (toNumber(row.extended_price_usd) > 0) continue;
+        if (!Array.isArray(row.warnings)) row.warnings = [];
+        row.warnings.push(`DigiKey: ${fetched.digikeyError}`);
+      }
+    }
+    const taxedRows = await applyPreviewComponentTaxes(priceBookId, items, rows);
+    const bomHash = computeBomHash(bom);
+    const adjustedRows = applyPriceAdjustToRows(
+      taxedRows,
+      Number(priceAdjustPercent) || 0,
+    );
+    const summary = summarizeRows(adjustedRows);
+    summary.bom_hash = bomHash;
+    const timestamp = nowIso();
+    const result = {
+      prices: adjustedRows,
+      import: {
+        source: "auto",
+        source_file: "",
+        digikey_list_id: fetched.listId || "",
+        digikey_list_name: fetched.listName || "",
+        digikey_list_created_at: timestamp,
+        status: "success",
+        error_message: fetched.digikeyError || null,
+        total_usd: summary.total_usd,
+        reference_total_usd: summary.reference_total_usd,
+        line_count: summary.line_count,
+        priced_count: summary.priced_count,
+        matched_count: summary.matched_count,
+        missing_count: summary.missing_count,
+        no_price_count: summary.no_price_count,
+        bom_hash: bomHash,
+        my_lists_calls: fetched.calls,
+        product_info_calls: fetched.productInfoCalls || 0,
+        mouser_calls: fetched.mouserCalls || 0,
+        retry_count: 0,
+        quota_remaining: JSON.stringify(quota.getState("mylists")),
+        started_at: timestamp,
+        finished_at: timestamp,
+        imported_at: timestamp,
+      },
+      digikey_status: status,
+      mouser_status: { configured: mouserConfigured },
+      summary,
+      listId: fetched.listId || "",
+    };
+    if (fetched.listId) {
+      await myLists.deleteList(username, fetched.listId).catch(() => {});
+      result.import.digikey_list_id_deleted = true;
+    }
+    return result;
+  } catch (error) {
+    if (listIdForCleanup) {
+      await myLists.deleteList(username, listIdForCleanup).catch(() => {});
+    }
+    throw error;
+  }
+}
+
 module.exports = (io) => ({
+  async previewFetch(req, res) {
+    try {
+      const username = getCaller(req).username;
+      const body = req.body || {};
+      const items = Array.isArray(body.items) ? body.items : [];
+      const boardQty = Math.max(1, Math.round(toNumber(body.board_qty, 1)));
+      const priceBookId = body.price_book_id ? Number(body.price_book_id) : null;
+      const priceAdjustPercent = Number(body.price_adjust_percent) || 0;
+      if (!items.length) {
+        return res.status(400).json({ error: "Chưa có dòng BOM nào để lấy giá linh kiện" });
+      }
+      const result = await buildPreviewRows({
+        username,
+        items,
+        boardQty,
+        priceBookId,
+        priceAdjustPercent,
+      });
+      res.json({
+        status: "success",
+        prices: result.prices,
+        import: {
+          ...result.import,
+          exchange_rate: Math.max(0, toNumber(body.exchange_rate)),
+        },
+        digikey_status: result.digikey_status,
+        mouser_status: result.mouser_status,
+        summary: result.summary,
+        quota: quota.getSummary(),
+      });
+    } catch (error) {
+      res.status(error.status || 500).json({
+        code: error.code,
+        error: errorMessage(error),
+      });
+    }
+  },
+
   async get(req, res) {
     try {
       const quoteId = Number(req.params.id);
@@ -897,7 +1102,7 @@ module.exports = (io) => ({
       const quote = await getQuote(quoteId);
       if (!quote) return res.status(404).json({ error: "Không tìm thấy báo giá" });
       const importRow = await getImportRow(quoteId);
-      const prices = await getPriceRows(quoteId);
+      const prices = await getPriceRows(quoteId, quote.board_qty);
       const summary = summarizeRows(prices);
       if (importRow) {
         importRow.total_usd = summary.total_usd;
@@ -940,7 +1145,7 @@ module.exports = (io) => ({
       }
 
       const items = await getQuoteItems(quoteId);
-      const bom = buildBomLines(items, 1);
+      const bom = buildBomLines(items, quote.board_qty);
       if (!bom.lines.length) {
         return res.status(400).json({
           error: "BOM không có linh kiện có MPN để lấy giá.",
@@ -1020,7 +1225,7 @@ module.exports = (io) => ({
       }
 
       const items = await getQuoteItems(quoteId);
-      const parsed = buildManualRows(req.file.buffer, items, 1);
+      const parsed = buildManualRows(req.file.buffer, items, quote.board_qty);
       const summary = summarizeRows(parsed.rows);
       const existing = await getImportRow(quoteId);
       const exchangeRate =
@@ -1057,7 +1262,7 @@ module.exports = (io) => ({
       }
 
       const importRow = await getImportRow(quoteId);
-      const prices = await getPriceRows(quoteId);
+      const prices = await getPriceRows(quoteId, quote.board_qty);
       res.json({ import: importRow, prices });
     } catch (error) {
       res.status(400).json({ error: errorMessage(error) });
@@ -1115,12 +1320,12 @@ module.exports = (io) => ({
         if (!raw) {
           return res.status(404).json({ error: "Không tìm thấy dòng giá" });
         }
-        existing = parsePriceRow(raw);
+        existing = parsePriceRow(raw, quote.board_qty);
       } else {
         const key = normalizeMpn(mpn);
         if (key) {
           existing =
-            (await getPriceRows(quoteId)).find((row) => {
+            (await getPriceRows(quoteId, quote.board_qty)).find((row) => {
               const rowKey = normalizeMpn(
                 row.mpn || row.requested_mpn || row.original_mpn,
               );
@@ -1140,6 +1345,7 @@ module.exports = (io) => ({
         mpn,
         sameMpn ? existing : null,
         sameMpn,
+        quote.board_qty,
       );
 
       const warnings = ["Giá nhập thủ công"];
@@ -1167,8 +1373,9 @@ module.exports = (io) => ({
         ).trim(),
         quantity_requested: quantity,
         quantity_purchased: quantity,
-        moq,
-        unit_price_usd: unitPrice,
+        quantity_total: round2(quantity * Math.max(1, Math.round(toNumber(quote.board_qty, 1)))),
+        moq: round2(moq),
+        unit_price_usd: round2(unitPrice),
         extended_price_usd: round2(quantity * unitPrice),
         availability,
         stock_status: String(body.stock_status ?? existing?.stock_status ?? "").trim(),
@@ -1194,9 +1401,9 @@ module.exports = (io) => ({
           await run(
             `UPDATE QuotationComponentPrices
              SET line_no = ?, source_index = ?, mpn = ?, requested_mpn = ?,
-                 original_mpn = ?, manufacturer = ?, description = ?,
-                 quantity_requested = ?, quantity_purchased = ?, moq = ?,
-                 unit_price_usd = ?, extended_price_usd = ?, availability = ?,
+                  original_mpn = ?, manufacturer = ?, description = ?,
+                  quantity_requested = ?, quantity_purchased = ?, quantity_total = ?, moq = ?,
+                  unit_price_usd = ?, extended_price_usd = ?, availability = ?,
                  stock_status = ?, reference_designator = ?, product_notes = ?,
                  match_status = ?, matched_line_nos = ?, warnings = ?,
                  price_source = ?, imported_at = ?
@@ -1211,6 +1418,7 @@ module.exports = (io) => ({
               row.description,
               row.quantity_requested,
               row.quantity_purchased,
+              row.quantity_total,
               row.moq,
               row.unit_price_usd,
               row.extended_price_usd,
@@ -1233,10 +1441,10 @@ module.exports = (io) => ({
             `INSERT INTO QuotationComponentPrices
               (quotation_id, line_no, source_index, mpn, requested_mpn,
                original_mpn, manufacturer, description, quantity_requested,
-               quantity_purchased, moq, unit_price_usd, extended_price_usd,
+               quantity_purchased, quantity_total, moq, unit_price_usd, extended_price_usd,
                availability, stock_status, reference_designator, product_notes,
                match_status, matched_line_nos, warnings, price_source, imported_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               quoteId,
               row.line_no,
@@ -1248,6 +1456,7 @@ module.exports = (io) => ({
               row.description,
               row.quantity_requested,
               row.quantity_purchased,
+              row.quantity_total,
               row.moq,
               row.unit_price_usd,
               row.extended_price_usd,
@@ -1289,7 +1498,7 @@ module.exports = (io) => ({
           io.emit("QuotationUpdate", { quotation_id: quoteId });
         }
 
-        const prices = await getPriceRows(quoteId);
+        const prices = await getPriceRows(quoteId, quote.board_qty);
         res.json({
           price: saved,
           prices,
@@ -1425,7 +1634,7 @@ module.exports = (io) => ({
       if (!quote) return res.status(404).json({ error: "Không tìm thấy báo giá" });
       const importRow = await getImportRow(quoteId);
       const prices = applyPriceAdjustToRows(
-        await getPriceRows(quoteId),
+        await getPriceRows(quoteId, quote.board_qty),
         quote.price_adjust_percent,
       );
       if (!prices.length) {

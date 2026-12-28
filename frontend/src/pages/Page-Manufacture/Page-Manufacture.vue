@@ -87,7 +87,7 @@
         <!-- Header của bảng với các nút chức năng -->
         <v-card-title class="d-flex align-center pe-2">
           <!-- Nút thêm mới -->
-          <ButtonAdd @add="DialogAdd = true" />
+          <ButtonAdd v-if="canManagePlan" @add="DialogAdd = true" />
           <v-spacer></v-spacer>
           <!-- Component tìm kiếm -->
           <InputSearch
@@ -187,6 +187,7 @@
                   Chưa có kế hoạch sản xuất nào
                 </div>
                 <v-btn
+                  v-if="canManagePlan"
                   color="primary"
                   variant="tonal"
                   prepend-icon="mdi-plus"
@@ -430,6 +431,11 @@ import { useRouter } from 'vue-router';
 import { jwtDecode } from 'jwt-decode';
 import { useDisplay } from 'vuetify';
 import { ref, onMounted, computed, reactive, watch } from 'vue';
+
+const LevelUser = localStorage.getItem('LevelUser');
+const canManagePlan = computed(() =>
+  ['Admin', 'Quản lý kinh doanh', 'Quản lý sản xuất'].includes(LevelUser)
+);
 
 // Import các components
 import InputSearch from '@/components/Input-Search.vue';

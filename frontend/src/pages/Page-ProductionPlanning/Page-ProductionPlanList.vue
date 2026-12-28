@@ -52,7 +52,7 @@
         class="rounded-xl border app-card-fill"
       >
         <v-card-title class="d-flex align-center flex-wrap ga-2 pe-2">
-          <ButtonAdd @add="goCreate" />
+          <ButtonAdd v-if="canManagePlan" @add="goCreate" />
           <!-- <v-btn
             variant="outlined"
             color="primary"
@@ -64,6 +64,7 @@
             Tải lại
           </v-btn> -->
           <v-btn
+            v-if="canManageMasterData"
             variant="tonal"
             color="secondary"
             prepend-icon="mdi-cog-outline"
@@ -266,6 +267,13 @@ import {
 
 const router = useRouter();
 const api = useProductionPlanningApi();
+const LevelUser = localStorage.getItem('LevelUser');
+const canManagePlan = computed(() =>
+  ['Admin', 'Quản lý kinh doanh', 'Quản lý sản xuất'].includes(LevelUser)
+);
+const canManageMasterData = computed(() =>
+  ['Admin', 'Quản lý sản xuất'].includes(LevelUser)
+);
 
 const plans = ref([]);
 const pendingApprovals = ref([]);

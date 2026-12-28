@@ -19,6 +19,11 @@
             @click="PushSchedule()"
             >Lịch bảo trì định kì</v-btn
           >
+          <ButtonDownload
+            title="Xuất ly lịch"
+            :loading="exporting"
+            @download-file="exportHistory"
+          />
           <p class="ms-2 font-weight-thin text-subtitle-1">
             ( {{ maintenance.length }} bản ghi)
           </p>
@@ -603,6 +608,7 @@ const MessageDialog = ref("");
 const MessageErrorDialog = ref("");
 
 const GetID = ref("");
+const exporting = ref(false);
 
 // Edit form fields
 const LoaiBaoTri_Edit = ref("");
@@ -738,6 +744,34 @@ const RemoveAccessoryRowEdit = async (index, accessoryId) => {
 };
 
 // ===== CRUD ======
+async function exportHistory() {
+  exporting.value = true;
+  try {
+    const response = await axios.get(
+      `${Url}/Maintenance/DetailMaintenance/Export/LichSuMay/${route.params.id}`,
+      { responseType: "blob" }
+    );
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement("a");
+    link.href = url;
+    const match = response.headers["content-disposition"]?.match(
+      /filename="([^"]+)"/,
+    );
+    link.download = match?.[1] || `LyLichThietBi_${NameMachine || route.params.id}.docx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+    MessageDialog.value = "Đã xuất ly lịch thiết bị";
+    DialogSuccess.value = true;
+  } catch (error) {
+    MessageErrorDialog.value = "Không xuất được ly lịch thiết bị";
+    DialogFailed.value = true;
+  } finally {
+    exporting.value = false;
+  }
+}
+
 function PushSchedule(item) {
   router.push(`/Bao-tri/Lich-bao-tri/${route.params.id}`);
 }

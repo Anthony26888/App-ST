@@ -126,6 +126,7 @@ function buildBomLines(items, boardQty) {
     }
 
     const line = grouped.get(mpn);
+    line.quantity_per_board += qtyPerBoard;
     line.quantity += quantity;
     if (base.line_no) line.line_nos.push(base.line_no);
     if (base.reference_designator) line.designators.push(base.reference_designator);
@@ -191,6 +192,7 @@ function extractPriceFromListPart(part) {
   if (!hasExtendedPrice && !extendedPrice) {
     extendedPrice = unitPrice * (quantityPurchased || quantityRequested);
   }
+  extendedPrice = round2(extendedPrice);
   const moq = toNumber(
     option.MinimumOrderQuantity ?? part?.MinOrderQty,
   );
@@ -261,7 +263,9 @@ function findBomLine(lookup, ...values) {
   return null;
 }
 
-function baseRowFromBomLine(line) {
+function baseRowFromBomLine(line, board = 1) {
+  const boards = Math.max(1, Math.round(toNumber(board, 1)));
+  const perBoard = toNumber(line.quantity_per_board);
   return {
     line_no: line.line_no,
     source_index: null,
@@ -272,8 +276,9 @@ function baseRowFromBomLine(line) {
     description: line.description,
     digikey_pn: "",
     digikey_unique_id: "",
-    quantity_requested: line.quantity,
-    quantity_purchased: line.quantity,
+    quantity_requested: perBoard,
+    quantity_purchased: perBoard,
+    quantity_total: toNumber(line.quantity, perBoard * boards),
     moq: 0,
     pack_type: "",
     selected_pack_type: "",
@@ -304,8 +309,39 @@ function baseRowFromBomLine(line) {
   };
 }
 
+function round2(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+const TOTAL_QTY_FIELDS = [
+  "quantity_requested",
+  "quantity_purchased",
+  "quantity_total",
+  "moq",
+  "availability",
+  "quantity_available",
+  "reference_moq",
+];
+
+function normalizePricedRowToBoard(row, boardQty) {
+  const boards = Math.max(1, Math.round(toNumber(boardQty, 1)));
+  const total =
+    toNumber(row.quantity_total) ||
+    toNumber(row.quantity_purchased) ||
+    toNumber(row.quantity_requested);
+  row.quantity_total = total;
+  row.quantity_purchased = total / boards;
+  row.quantity_requested = total / boards;
+  const unitPrice = toNumber(row.unit_price_usd);
+  if (unitPrice > 0) {
+    row.extended_price_usd = round2(unitPrice * row.quantity_purchased);
+  }
+  return row;
+}
+
 function buildAutoRows(apiParts, bom, existingMappings = new Map()) {
   const lookup = buildLookup(bom.lines);
+  const boards = Math.max(1, Math.round(toNumber(bom?.board_qty, 1)));
   const rows = [];
   const matchedKeys = new Set();
 
@@ -368,22 +404,25 @@ function buildAutoRows(apiParts, bom, existingMappings = new Map()) {
       if (cached && !row.digikey_pn) row.digikey_pn = cached.digikey_pn || "";
     }
 
-    rows.push(row);
+    rows.push(normalizePricedRowToBoard(row, boards));
   }
 
   for (const line of bom.lines) {
     if (matchedKeys.has(line.normalized_mpn)) continue;
-    const row = baseRowFromBomLine(line);
+    const row = baseRowFromBomLine(line, boards);
     row.warnings.push("Không có trong MyList DigiKey");
     rows.push(row);
   }
 
   for (const line of bom.noMpn) {
-    const row = baseRowFromBomLine({
-      ...line,
-      line_no: line.line_no,
-      matched_line_nos: line.line_no ? [line.line_no] : [],
-    });
+    const row = baseRowFromBomLine(
+      {
+        ...line,
+        line_no: line.line_no,
+        matched_line_nos: line.line_no ? [line.line_no] : [],
+      },
+      boards,
+    );
     row.match_status = "NO_MPN";
     row.mpn = "";
     row.requested_mpn = "";
@@ -491,6 +530,7 @@ function validateMpn(value) {
 }
 
 function buildManualRows(buffer, quoteItems, boardQty) {
+  const boards = Math.max(1, Math.round(toNumber(boardQty, 1)));
   const workbook = XLSX.read(buffer, { type: "buffer" });
   if (!workbook.SheetNames.length) {
     throw new Error("File Excel không có sheet dữ liệu.");
@@ -562,11 +602,12 @@ function buildManualRows(buffer, quoteItems, boardQty) {
       digikey_unique_id: "",
       quantity_requested: qtyRequested,
       quantity_purchased: qtyPurchased,
+      quantity_total: round2(qtyPurchased * boards),
       moq: toNumber(valueAt(row, "moq")),
       pack_type: String(valueAt(row, "pack_type") || "").trim(),
       selected_pack_type: String(valueAt(row, "pack_type") || "").trim(),
-      unit_price_usd: unitPrice,
-      extended_price_usd: extendedPrice,
+      unit_price_usd: round2(unitPrice),
+      extended_price_usd: round2(extendedPrice),
       availability: parseInteger(valueAt(row, "availability")),
       quantity_available: null,
       stock_status: String(valueAt(row, "stock_status") || "").trim(),
@@ -650,7 +691,7 @@ function buildManualRows(buffer, quoteItems, boardQty) {
 
   for (const line of bom.lines) {
     if (matchedKeys.has(line.normalized_mpn)) continue;
-    const row = baseRowFromBomLine(line);
+    const row = baseRowFromBomLine(line, boards);
     row.match_status = "MISSING_IN_LIST";
     row.warnings.push("BOM chưa có trong file MyLists");
     parsed.push(row);
@@ -692,8 +733,8 @@ function summarizeRows(rows) {
     (row) => !(toNumber(row.extended_price_usd) > 0),
   ).length;
   return {
-    total_usd: Math.round(totalUsd * 100) / 100,
-    reference_total_usd: Math.round(referenceTotalUsd * 100) / 100,
+    total_usd: round2(totalUsd),
+    reference_total_usd: round2(referenceTotalUsd),
     line_count: list.length,
     priced_count: pricedCount,
     matched_count: matchedCount,
@@ -703,11 +744,14 @@ function summarizeRows(rows) {
 }
 
 function computeBomHash(bom) {
-  const payload = (bom?.lines || []).map((line) => ({
-    line_no: line.line_no,
-    mpn: line.normalized_mpn,
-    quantity: line.quantity,
-  }));
+  const payload = {
+    board_qty: Math.max(1, Math.round(toNumber(bom?.board_qty, 1))),
+    lines: (bom?.lines || []).map((line) => ({
+      line_no: line.line_no,
+      mpn: line.normalized_mpn,
+      quantity: line.quantity,
+    })),
+  };
   return crypto
     .createHash("sha256")
     .update(JSON.stringify(payload))
@@ -724,6 +768,8 @@ module.exports = {
   buildAutoRows,
   buildManualRows,
   extractPriceFromListPart,
+  normalizePricedRowToBoard,
+  TOTAL_QTY_FIELDS,
   isMyListsPriceRow,
   hasProductInfoWarning,
   summarizeRows,

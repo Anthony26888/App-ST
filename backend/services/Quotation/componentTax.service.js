@@ -11,7 +11,7 @@ function toNumber(value, fallback = 0) {
 }
 
 function round2(value) {
-  return Math.round((Number(value) || 0) * 100) / 100;
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
 function normalizeText(value) {
@@ -135,8 +135,22 @@ async function applyQuoteComponentTaxes(quoteId, rows) {
   return applyTaxToRows(rows, keywords, items);
 }
 
+async function applyPreviewComponentTaxes(priceBookId, items, rows) {
+  const bookId = Number(priceBookId);
+  const keywords = bookId > 0
+    ? await all(
+        `SELECT * FROM PriceBookTaxKeywords
+         WHERE price_book_id = ?
+         ORDER BY LENGTH(keyword) DESC, id ASC`,
+        [bookId],
+      )
+    : [];
+  return applyTaxToRows(rows, keywords, items || []);
+}
+
 module.exports = {
   applyTaxToRows,
   applyQuoteComponentTaxes,
+  applyPreviewComponentTaxes,
   getTaxKeywordsForQuote,
 };

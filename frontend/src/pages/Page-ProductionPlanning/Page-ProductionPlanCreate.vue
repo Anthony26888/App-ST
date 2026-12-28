@@ -10,6 +10,7 @@
     >
       <template #actions>
         <v-btn
+          v-if="canManagePlan"
           variant="tonal"
           color="secondary"
           prepend-icon="mdi-cog-outline"
@@ -468,6 +469,10 @@ import {
 
 const router = useRouter();
 const api = useProductionPlanningApi();
+const LevelUser = localStorage.getItem('LevelUser');
+const canManagePlan = computed(() =>
+  ['Admin', 'Quản lý kinh doanh', 'Quản lý sản xuất'].includes(LevelUser)
+);
 
 const saving = ref(false);
 const newProcessName = ref('');

@@ -12,10 +12,8 @@
       <v-card variant="elevated" elevation="0" class="rounded-xl border">
         <v-tabs v-model="step" color="primary" show-arrows>
           <v-tab :value="1" class="text-caption">1. Thông tin</v-tab>
-          <v-tab :value="2" class="text-caption">2. Nhập BOM</v-tab>
-          <v-tab :value="3" class="text-caption">3. Giá linh kiện</v-tab>
-          <v-tab :value="4" class="text-caption">4. Giá pad</v-tab>
-          <v-tab :value="5" class="text-caption">5. Xem trước</v-tab>
+          <v-tab :value="2" class="text-caption">2. Nhập dữ liệu</v-tab>
+          <v-tab :value="3" class="text-caption">3. Xem trước</v-tab>
         </v-tabs>
         <v-divider />
 
@@ -175,6 +173,18 @@
               <v-row dense class="mt-2">
                 <v-col cols="12" md="6">
                   <v-file-input
+                    v-model="archiveFile"
+                    label="File lưu trữ Gerber khách hàng (.zip, .rar)"
+                    accept=".zip,.rar"
+                    variant="outlined"
+                    density="compact"
+                    prepend-icon="mdi-folder-zip-outline"
+                    show-size
+                    clearable
+                  />
+                </v-col>
+                <v-col cols="12" md="6">
+                  <v-file-input
                     label="File BOM khách hàng (.xlsx, .xls, .csv)"
                     accept=".xlsx,.xls,.csv"
                     variant="outlined"
@@ -317,559 +327,8 @@
               </div>
             </v-window-item>
 
-            <!-- ================= STEP 3 ================= -->
+            <!-- ================= STEP 3 (Xem trước) ================= -->
             <v-window-item :value="3">
-              <ComponentPricePanel
-                v-if="draftId"
-                :quote-id="draftId"
-                :quote-no="draftQuoteNo"
-                :pcb-cost="pcbCost"
-                @updated="onComponentPricesUpdated"
-                @totals="onComponentPriceTotals"
-                @draft-expired="onDraftExpired"
-                @pcb-cost-change="onPcbCostChange"
-              />
-              <v-alert v-else type="info" variant="tonal" density="compact">
-                Đang chuẩn bị báo giá nháp để lấy giá linh kiện...
-              </v-alert>
-            </v-window-item>
-
-            <!-- ================= STEP 4 ================= -->
-            <v-window-item :value="4">
-              <v-row dense>
-                <v-col cols="12">
-                  <div class="d-flex align-center flex-wrap ga-2 mb-2">
-                    <v-text-field
-                      v-model="itemSearch"
-                      label="Tìm designator / MPN / mô tả"
-                      prepend-inner-icon="mdi-magnify"
-                      variant="outlined"
-                      density="compact"
-                      hide-details
-                      style="max-width: 400px"
-                    />
-                    <v-spacer />
-                    <v-checkbox
-                      v-model="onlyReview"
-                      density="compact"
-                      hide-details
-                      color="warning"
-                      label="Chỉ dòng cần kiểm tra"
-                    />
-                    <v-btn
-                      v-if="isPadMode"
-                      size="small"
-                      variant="tonal"
-                      color="info"
-                      class="text-caption"
-                      prepend-icon="mdi-auto-fix"
-                      :loading="aiSuggesting"
-                      :disabled="!form.price_book_id || !filteredItems.length"
-                      @click="aiSuggestPadProcess()"
-                    >
-                      AI tìm pad / quy trình
-                    </v-btn>
-                    <v-btn
-                      size="small"
-                      variant="tonal"
-                      color="primary"
-                      class="text-caption"
-                      prepend-icon="mdi-tag-plus-outline"
-                      :disabled="!form.price_book_id"
-                      @click="openGroupDialog()"
-                    >
-                      Thêm nhóm giá
-                    </v-btn>
-                    <v-btn
-                      size="small"
-                      variant="tonal"
-                      color="primary"
-                      class="text-caption"
-                      prepend-icon="mdi-cash-plus"
-                      :disabled="!form.price_book_id"
-                      @click="openOverrideDialog()"
-                    >
-                      Thêm giá MPN
-                    </v-btn>
-                    <v-chip color="primary" variant="tonal" size="small">
-                      {{ items.length }} dòng
-                    </v-chip>
-                    <v-chip color="warning" variant="tonal" size="small">
-                      {{ reviewCount }} cần kiểm tra
-                    </v-chip>
-                    <v-chip color="error" variant="tonal" size="small">
-                      {{ noPriceCount }} chưa có giá
-                    </v-chip>
-                    <v-chip
-                      v-if="dnpCount"
-                      color="grey"
-                      variant="tonal"
-                      size="small"
-                    >
-                      {{ dnpCount }} DNP
-                    </v-chip>
-                  </div>
-                </v-col>
-                <v-col cols="12" lg="8">
-                  <div class="quotation-table-wrap border rounded">
-                    <v-table density="compact" fixed-header height="58vh">
-                      <thead>
-                        <tr class="bg-grey-lighten-4">
-                          <th class="text-caption">Designator</th>
-                          <th class="text-caption">MPN</th>
-                          <th class="text-caption">Description</th>
-                          <th class="text-caption">Package</th>
-                          <th class="text-caption">Mount</th>
-                          <th class="text-caption text-center">SL/board</th>
-                          <th
-                            v-if="isPadMode"
-                            class="text-caption text-center"
-                            style="min-width: 110px"
-                          >
-                            Số pad
-                          </th>
-                          <th
-                            v-if="isPadMode"
-                            class="text-caption"
-                            style="min-width: 150px"
-                          >
-                            Quy trình
-                          </th>
-                          <th
-                            class="text-caption text-right"
-                            style="min-width: 110px"
-                          >
-                            Đơn giá
-                          </th>
-                          <th
-                            class="text-caption text-right"
-                            style="min-width: 120px"
-                          >
-                            Thành tiền/board
-                          </th>
-                          <th v-if="!isPadMode" class="text-caption">Nguồn</th>
-                          <th class="text-caption">Trạng thái</th>
-                          <th
-                            class="text-caption text-center"
-                            style="width: 48px"
-                          ></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr
-                          v-for="(item, index) in filteredItems"
-                          :key="index"
-                          @click="selectRow(item)"
-                        >
-                          <td
-                            class="text-caption cell-ellipsis"
-                            :title="item.designator"
-                          >
-                            {{ item.designator || '—' }}
-                          </td>
-                          <td
-                            class="text-caption cell-ellipsis"
-                            :title="item.mpn"
-                          >
-                            {{ item.mpn || '—' }}
-                            <div
-                              v-if="item.mpn2 || item.manufacturer2"
-                              class="text-grey text-caption"
-                              style="font-size: 10px"
-                            >
-                              M2: {{ item.mpn2 || '—' }} / NSX2:
-                              {{ item.manufacturer2 || '—' }}
-                            </div>
-                            <div
-                              v-if="item.mpn3 || item.manufacturer3"
-                              class="text-grey text-caption"
-                              style="font-size: 10px"
-                            >
-                              M3: {{ item.mpn3 || '—' }} / NSX3:
-                              {{ item.manufacturer3 || '—' }}
-                            </div>
-                          </td>
-                          <td
-                            class="text-caption cell-ellipsis"
-                            :title="item.description"
-                          >
-                            {{ item.description || '—' }}
-                          </td>
-                          <td class="text-caption">
-                            <v-chip
-                              v-if="item.package"
-                              size="x-small"
-                              variant="tonal"
-                              color="primary"
-                            >
-                              {{ item.package }}
-                            </v-chip>
-                            <v-chip
-                              v-else
-                              size="x-small"
-                              variant="tonal"
-                              color="warning"
-                            >
-                              Chưa rõ
-                            </v-chip>
-                          </td>
-                          <td class="text-caption">
-                            <v-chip
-                              size="x-small"
-                              variant="tonal"
-                              color="secondary"
-                            >
-                              {{ item.mount_type || '—' }}
-                            </v-chip>
-                          </td>
-                          <td class="text-caption text-center">
-                            <v-text-field
-                              v-model.number="item.quantity_per_board"
-                              type="number"
-                              min="0"
-                              density="compact"
-                              variant="underlined"
-                              hide-details
-                              style="max-width: 74px; margin: 0 auto"
-                              :disabled="item.dnp === 1"
-                              @update:modelValue="touchItem(item)"
-                            />
-                          </td>
-                          <td v-if="isPadMode" class="text-caption">
-                            <v-text-field
-                              v-model.number="item.pad_count"
-                              type="number"
-                              min="0"
-                              density="compact"
-                              variant="underlined"
-                              hide-details
-                              class="text-center pad-input"
-                              :disabled="item.dnp === 1"
-                              @update:modelValue="onPadInput(item)"
-                              @blur="commitPadCount(item)"
-                              @keydown.enter="commitPadCount(item)"
-                            />
-                          </td>
-                          <td v-if="isPadMode">
-                            <v-select
-                              v-model="item.process_code"
-                              :items="['SMT', 'HAND', 'PICK']"
-                              density="compact"
-                              variant="underlined"
-                              hide-details
-                              clearable
-                              placeholder="Chọn quy trình"
-                              style="min-width: 150px"
-                              :disabled="item.dnp === 1"
-                              @update:modelValue="onProcessChange(item)"
-                            />
-                          </td>
-                          <td
-                            v-if="isPadMode"
-                            class="text-caption text-right font-weight-medium"
-                          >
-                            {{ formatMoney(item.unit_price) }}
-                            <span class="text-medium-emphasis">
-                              /{{ item.unit === 'con' ? 'con' : 'pad' }}
-                            </span>
-                          </td>
-                          <td v-else>
-                            <v-text-field
-                              v-model.number="item.unit_price"
-                              type="number"
-                              min="0"
-                              density="compact"
-                              variant="underlined"
-                              hide-details
-                              prefix=""
-                              class="text-right"
-                              :disabled="item.dnp === 1"
-                              @update:modelValue="onPriceChange(item)"
-                            />
-                          </td>
-                          <td
-                            class="text-caption text-right font-weight-medium"
-                          >
-                            {{ formatMoney(item.line_total) }}
-                          </td>
-                          <td v-if="!isPadMode">
-                            <v-chip
-                              size="x-small"
-                              variant="tonal"
-                              :color="methodColor(item.match_method)"
-                            >
-                              {{ methodLabel(item.match_method) }}
-                            </v-chip>
-                          </td>
-                          <td>
-                            <div class="d-flex flex-wrap ga-1">
-                              <v-chip
-                                v-if="item.dnp === 1"
-                                size="x-small"
-                                variant="tonal"
-                                color="grey"
-                              >
-                                DNP
-                              </v-chip>
-                              <template v-else>
-                                <v-chip
-                                  v-if="item.ai_source"
-                                  size="x-small"
-                                  variant="tonal"
-                                  color="info"
-                                >
-                                  AI tìm
-                                </v-chip>
-                                <v-chip
-                                  v-if="item.needs_review"
-                                  size="x-small"
-                                  variant="tonal"
-                                  color="warning"
-                                >
-                                  Cần kiểm tra
-                                </v-chip>
-                                <v-chip
-                                  v-if="hasNoPrice(item)"
-                                  size="x-small"
-                                  variant="tonal"
-                                  color="error"
-                                >
-                                  Chưa có giá
-                                </v-chip>
-                                <v-chip
-                                  v-if="!item.needs_review && !hasNoPrice(item)"
-                                  size="x-small"
-                                  variant="tonal"
-                                  color="success"
-                                >
-                                  OK
-                                </v-chip>
-                              </template>
-                            </div>
-                          </td>
-                          <td class="text-center">
-                            <v-menu location="bottom end">
-                              <template #activator="{ props: menuProps }">
-                                <v-btn
-                                  icon="mdi-dots-vertical"
-                                  size="x-small"
-                                  variant="text"
-                                  v-bind="menuProps"
-                                />
-                              </template>
-                              <v-list density="compact">
-                                <v-list-item
-                                  v-if="isPadMode"
-                                  prepend-icon="mdi-auto-fix"
-                                  title="AI tìm pad / quy trình"
-                                  :disabled="
-                                    item.dnp === 1 || item.unit === 'con'
-                                  "
-                                  @click="aiSuggestPadProcess(item)"
-                                />
-                                <v-list-item
-                                  prepend-icon="mdi-information-variant-circle"
-                                  title="Xem chi tiết DigiKey"
-                                  :disabled="!item.mpn"
-                                  @click="openDetail(item.mpn)"
-                                />
-                                <v-list-item
-                                  prepend-icon="mdi-tag-plus-outline"
-                                  title="Tạo nhóm giá từ dòng này"
-                                  :disabled="item.dnp === 1"
-                                  @click="openGroupDialog(item)"
-                                />
-                                <v-list-item
-                                  prepend-icon="mdi-cash-plus"
-                                  title="Tạo giá MPN từ dòng này"
-                                  :disabled="!item.mpn || item.dnp === 1"
-                                  @click="openOverrideDialog(item)"
-                                />
-                              </v-list>
-                            </v-menu>
-                          </td>
-                        </tr>
-                        <tr v-if="filteredItems.length === 0">
-                          <td
-                            :colspan="isPadMode ? 12 : 11"
-                            class="text-center text-grey py-6 text-caption"
-                          >
-                            Không có dòng phù hợp.
-                          </td>
-                        </tr>
-                      </tbody>
-                    </v-table>
-                  </div>
-                </v-col>
-
-                <v-col cols="12" lg="4">
-                  <div class="quotation-summary">
-                    <v-card variant="outlined" class="rounded-xl mb-3">
-                      <v-card-title class="text-subtitle-1 py-3">
-                        <v-icon start size="18" color="primary"
-                          >mdi-tag-outline</v-icon
-                        >
-                        Tổng hợp
-                      </v-card-title>
-                      <v-card-text class="text-body-2">
-                        <div class="d-flex align-center mb-2">
-                          <span class="text-medium-emphasis">Bảng giá</span>
-                          <v-spacer />
-                          <span class="font-weight-medium">{{
-                            priceBookName
-                          }}</span>
-                        </div>
-                        <v-text-field
-                          v-model.number="form.board_qty"
-                          label="Số board"
-                          type="number"
-                          min="1"
-                          density="compact"
-                          variant="outlined"
-                          hide-details
-                          class="mb-3"
-                        />
-                        <v-text-field
-                          v-model.number="form.nre_cost_usd"
-                          label="NRE Cost"
-                          type="number"
-                          min="0"
-                          prefix="$"
-                          density="compact"
-                          variant="outlined"
-                          hide-details
-                          class="mb-1"
-                        />
-                        <div
-                          class="d-flex align-center text-caption text-medium-emphasis mb-2"
-                        >
-                          <span class="font-weight-medium">
-                            = {{ formatMoney(nreVnd) }}
-                          </span>
-                          <v-spacer />
-                          <span
-                            :title="vcbRateDate ? `Ngày ${vcbRateDate}` : ''"
-                          >
-                            VCB bán:
-                            {{ formatMoney(form.nre_exchange_rate) }}/USD
-                          </span>
-                          <v-btn
-                            icon="mdi-refresh"
-                            size="x-small"
-                            variant="text"
-                            :loading="vcbRateLoading"
-                            title="Cập nhật tỷ giá Vietcombank"
-                            @click="loadVcbRate(true)"
-                          />
-                        </div>
-                        <div
-                          v-if="vcbRateError"
-                          class="text-caption text-error mb-2"
-                        >
-                          {{ vcbRateError }}
-                        </div>
-                        <div class="d-flex mb-1">
-                          <span>Tổng giá pad</span>
-                          <v-spacer />
-                          <span class="font-weight-medium">{{
-                            formatMoney(itemsSubtotal)
-                          }}</span>
-                        </div>
-                        <div class="d-flex mb-1">
-                          <span>NRE Cost (vnđ)</span>
-                          <v-spacer />
-                          <span class="font-weight-medium">
-                            {{ formatMoney(nreVnd) }}
-                            <!-- {{
-                            formatMoney(pcbaPerBoard)
-                          }}</span> -->
-                          </span>
-                        </div>
-                        <div class="d-flex align-center mb-1">
-                          <span>Phụ phí giá pad</span>
-                          <v-spacer />
-                          <v-number-input
-                            v-model.number="form.extra_cost_percent"
-                            min="0"
-                            :reverse="false"
-                            controlVariant="default"
-                            :hideInput="false"
-                            :inset="false"
-                            variant="outlined"
-                            density="compact"
-                            control-variant="stacked"
-                            suffix="%"
-                            style="max-width: 110px"
-                            class="mt-1"
-                          />
-                          <!-- <v-combobox
-                            v-model.number="form.extra_cost_percent"
-                            :items="EXTRA_COST_OPTIONS"
-                            type="number"
-                            min="0"
-                            suffix="%"
-                            density="compact"
-                            variant="outlined"
-                            hide-details
-                            style="max-width: 110px"
-                          /> -->
-                        </div>
-                        <div
-                          class="d-flex mb-1 text-caption text-medium-emphasis"
-                        >
-                          <span>= {{ extraCostPercent }}% × Tổng giá pad</span>
-                          <v-spacer />
-                          <span>{{ formatMoney(extraFeePerBoard) }}</span>
-                        </div>
-                        <v-divider class="mb-2" />
-                        <div class="d-flex align-center">
-                          <span class="text-caption text-medium-emphasis"
-                            >Đơn giá PCBA / board</span
-                          >
-                          <v-spacer />
-                          <span class="text-caption font-weight-medium">
-                            {{ formatMoney(pcbaTotal) }}
-                          </span>
-                        </div>
-                        <div class="d-flex mt-1">
-                          <span class="text-subtitle-1 font-weight-bold"
-                            >Thành tiền PCBA</span
-                          >
-                          <v-spacer />
-                          <span
-                            class="text-subtitle-1 font-weight-bold text-primary"
-                          >
-                            {{ formatMoney(pcbaPerBoard) }}
-                          </span>
-                        </div>
-
-                        <v-alert
-                          v-if="unmappedCount"
-                          type="warning"
-                          variant="tonal"
-                          density="compact"
-                          class="mt-3 text-caption"
-                        >
-                          {{ unmappedCount }} dòng chưa gán nhóm giá.
-                        </v-alert>
-                        <v-alert
-                          v-else-if="reviewCount"
-                          type="info"
-                          variant="tonal"
-                          density="compact"
-                          class="mt-3 text-caption"
-                        >
-                          {{ reviewCount }} dòng cần kiểm tra lại.
-                        </v-alert>
-                      </v-card-text>
-                    </v-card>
-                  </div>
-                </v-col>
-              </v-row>
-            </v-window-item>
-
-            <!-- ================= STEP 5 ================= -->
-            <v-window-item :value="5">
               <v-row>
                 <v-col cols="12" lg="7">
                   <v-card variant="outlined" class="rounded-xl">
@@ -983,6 +442,14 @@
                           </div>
                           <div class="font-weight-medium">{{ form.note }}</div>
                         </v-col>
+                        <v-col cols="12">
+                          <div class="text-caption text-medium-emphasis">
+                            File Gerber (.zip/.rar)
+                          </div>
+                          <div class="font-weight-medium">
+                            {{ archiveFile?.name || '—' }}
+                          </div>
+                        </v-col>
                       </v-row>
                     </v-card-text>
                   </v-card>
@@ -1008,17 +475,23 @@
                       <div class="d-flex mb-1">
                         <span>Vật tư linh kiện</span>
                         <v-spacer />
-                        <span>{{ formatMoney(componentPriceTotalVnd) }}</span>
+                        <span>{{
+                          formatMoney(hasQuoteData ? componentPriceTotalVnd : 0)
+                        }}</span>
                       </div>
                       <div class="d-flex mb-1">
                         <span>PCB</span>
                         <v-spacer />
-                        <span>{{ formatMoney(pcbCost) }}</span>
+                        <span>{{
+                          formatMoney(hasQuoteData ? pcbCost : 0)
+                        }}</span>
                       </div>
                       <div class="d-flex mb-1">
                         <span>PCBA</span>
                         <v-spacer />
-                        <span>{{ formatMoney(pcbaPerBoard) }}</span>
+                        <span>{{
+                          formatMoney(hasQuoteData ? pcbaPerBoard : 0)
+                        }}</span>
                       </div>
                       <!-- <div class="d-flex mb-1">
                         <span>Phụ phí linh kiện ({{ extraCostPercent }}%)</span>
@@ -1040,7 +513,9 @@
                         >
                         <v-spacer />
                         <span class="text-caption font-weight-medium">
-                          {{ formatMoney(unitPricePerBoard) }}
+                          {{
+                            formatMoney(hasQuoteData ? unitPricePerBoard : 0)
+                          }}
                         </span>
                       </div>
                       <div class="d-flex mt-1">
@@ -1051,7 +526,11 @@
                         <span
                           class="text-subtitle-1 font-weight-bold text-primary"
                         >
-                          {{ formatMoney(unitPricePerBoard * boardQty) }}
+                          {{
+                            formatMoney(
+                              hasQuoteData ? unitPricePerBoard * boardQty : 0
+                            )
+                          }}
                         </span>
                       </div>
                       <div
@@ -1099,9 +578,19 @@
           >
             Quay lại
           </v-btn>
+          <v-btn
+            v-if="items.length"
+            variant="text"
+            color="error"
+            :disabled="saving"
+            @click="startNewQuote"
+            class="text-caption"
+          >
+            Bắt đầu báo giá mới
+          </v-btn>
           <v-spacer />
           <v-btn
-            v-if="step < 5"
+            v-if="step < 3"
             color="primary"
             :loading="resolving"
             @click="next"
@@ -1159,7 +648,6 @@ import SnackbarFailed from '@/components/Snackbar-Failed.vue';
 import DigiKeyInfoDialog from '@/components/DigiKey-InfoDialog.vue';
 import PriceGroupDialog from '@/components/Quotation/PriceGroup-Dialog.vue';
 import PriceOverrideDialog from '@/components/Quotation/PriceOverride-Dialog.vue';
-import ComponentPricePanel from '@/components/Quotation/ComponentPricePanel.vue';
 import { useBomImport } from '@/composables/Quotation/useBomImport.js';
 
 const Url = import.meta.env.VITE_API_URL;
@@ -1171,13 +659,8 @@ const loadingFile = ref(false);
 const resolving = ref(false);
 const aiSuggesting = ref(false);
 const saving = ref(false);
-const draftId = ref(null);
-const draftQuoteNo = ref('');
-const DRAFT_ID_KEY = 'quotationDraftId';
-const DRAFT_QUOTE_NO_KEY = 'quotationDraftQuoteNo';
+const archiveFile = ref(null);
 const componentPriceTotalVnd = ref(0);
-let draftPersistTimer = null;
-let draftPersistPromise = null;
 const vcbRateLoading = ref(false);
 const vcbRateError = ref('');
 const vcbRateDate = ref('');
@@ -1338,9 +821,15 @@ const nreCostUsd = computed(() => Math.max(0, Number(form.nre_cost_usd) || 0));
 const nreVnd = computed(
   () => nreCostUsd.value * Math.max(0, Number(form.nre_exchange_rate) || 0)
 );
+function round2(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
 const costLines = ref([{ name: 'PCB', amount: 0, fixed: true }]);
 const pcbCost = computed(() =>
-  costLines.value.reduce((sum, fee) => sum + (Number(fee.amount) || 0), 0)
+  round2(
+    costLines.value.reduce((sum, fee) => sum + round2(Number(fee.amount) || 0), 0)
+  )
 );
 const extraFeePerBoard = computed(
   () => itemsSubtotal.value * (extraCostPercent.value / 100)
@@ -1355,6 +844,9 @@ const pcbaPerBoard = computed(
 );
 const unitPricePerBoard = computed(
   () => componentPriceTotalVnd.value + pcbCost.value + pcbaPerBoard.value
+);
+const hasQuoteData = computed(
+  () => items.value.length > 0
 );
 const reviewCount = computed(
   () => items.value.filter((item) => item.needs_review).length
@@ -2027,7 +1519,7 @@ async function resolveItems() {
     });
     recomputeAll();
     pinnedItems.value = [];
-    step.value = 3;
+    step.value = 2;
   } catch (error) {
     console.error(error);
     errorMessage.value = error.response?.data?.error || 'Mapping BOM thất bại';
@@ -2044,25 +1536,14 @@ async function next() {
     return;
   }
   if (step.value === 2) {
-    await resolveItems();
+    if (!items.value.length) {
+      await resolveItems();
+      return;
+    }
+    step.value = 3;
     return;
   }
   if (step.value === 3) {
-    if (!draftId.value) await ensureDraft();
-    if (!draftId.value) return;
-    step.value = 4;
-    return;
-  }
-  if (step.value === 4) {
-    if (draftPersistTimer) {
-      window.clearTimeout(draftPersistTimer);
-      draftPersistTimer = null;
-    }
-    await persistDraft();
-    step.value = 5;
-    return;
-  }
-  if (step.value === 5) {
     await save(false);
   }
 }
@@ -2113,158 +1594,22 @@ function buildPayload() {
   };
 }
 
-function onComponentPriceTotals(totals) {
-  componentPriceTotalVnd.value = Number(totals?.total_vnd) || 0;
-}
 
-function onComponentPricesUpdated(data) {
-  const updated = Array.isArray(data?.items) ? data.items : [];
-  if (!updated.length) return;
-  const byLine = new Map(updated.map((item) => [Number(item.line_no), item]));
-  items.value.forEach((item) => {
-    const next = byLine.get(Number(item.line_no));
-    if (!next) return;
-    item.unit_price = Number(next.unit_price) || 0;
-    item.line_total = Number(next.line_total) || 0;
-    item.is_manual = 1;
-    item.match_method = 'manual';
-  });
-  recomputeAll();
-  message.value = data.bom_updated_count
-    ? `Đã cập nhật ${data.bom_updated_count} dòng BOM từ giá thủ công`
-    : 'Đã lưu giá thủ công';
-  snackbarSuccess.value = true;
-}
-
-function isDraftMissingError(error) {
-  const status = Number(error?.response?.status);
-  const responseMessage = String(error?.response?.data?.error || '');
-  return status === 404 && /Không tìm thấy báo giá/i.test(responseMessage);
-}
-
-function clearDraftState() {
-  if (draftPersistTimer) {
-    window.clearTimeout(draftPersistTimer);
-    draftPersistTimer = null;
-  }
-  draftPersistPromise = null;
-  draftId.value = null;
-  draftQuoteNo.value = '';
+function startNewQuote() {
   componentPriceTotalVnd.value = 0;
-  sessionStorage.removeItem(DRAFT_ID_KEY);
-  sessionStorage.removeItem(DRAFT_QUOTE_NO_KEY);
+  archiveFile.value = null;
+  costLines.value = [{ name: 'PCB', amount: 0, fixed: true }];
+  items.value = [];
+  step.value = 1;
+  form.board_qty = 1;
+  form.nre_cost_usd = 480;
+  form.extra_cost_percent = 0;
 }
 
-function onDraftExpired() {
-  clearDraftState();
-  step.value = 2;
-  errorMessage.value = 'Bản nháp đã hết hạn, vui lòng nhập lại BOM.';
-  snackbarFailed.value = true;
-}
 
-async function validateStoredDraft(id) {
-  try {
-    await axios.get(`${Url}/Quotation/Quotes/${id}`);
-    return true;
-  } catch (error) {
-    if (isDraftMissingError(error)) {
-      clearDraftState();
-      errorMessage.value = 'Bản nháp cũ không còn tồn tại, vui lòng tạo lại.';
-      snackbarFailed.value = true;
-      return false;
-    }
-    console.error(error);
-    return true;
-  }
-}
 
-async function loadComponentPriceTotal() {
-  if (!draftId.value) return;
-  try {
-    const { data } = await axios.get(
-      `${Url}/Quotation/Quotes/${draftId.value}`
-    );
-    componentPriceTotalVnd.value = Number(data.component_price_total_vnd) || 0;
-  } catch (error) {
-    if (isDraftMissingError(error)) {
-      onDraftExpired();
-      return;
-    }
-    console.error(error);
-  }
-}
 
-async function persistDraft() {
-  if (!draftId.value || saving.value) return;
-  if (draftPersistPromise) return draftPersistPromise;
-  draftPersistPromise = axios
-    .put(`${Url}/Quotation/Quotes/${draftId.value}`, buildPayload())
-    .catch((error) => {
-      if (isDraftMissingError(error)) {
-        onDraftExpired();
-        return;
-      }
-      console.error(error);
-    })
-    .finally(() => {
-      draftPersistPromise = null;
-    });
-  return draftPersistPromise;
-}
 
-async function onPcbCostChange(amount) {
-  if (!costLines.value.length) {
-    costLines.value = [{ name: 'PCB', amount: 0, fixed: true }];
-  }
-  costLines.value[0].amount = Math.max(0, Number(amount) || 0);
-  await commitCostAmount(0);
-}
-
-async function commitCostAmount(index) {
-  const fee = costLines.value[index];
-  if (!fee) return;
-  fee.amount = Math.max(0, Math.round(Number(fee.amount) || 0));
-  if (draftPersistTimer) {
-    window.clearTimeout(draftPersistTimer);
-    draftPersistTimer = null;
-  }
-  await persistDraft();
-}
-
-async function ensureDraft() {
-  if (draftId.value) return draftId.value;
-  if (!items.value.length) {
-    errorMessage.value = 'Chưa có dòng BOM nào để lấy giá linh kiện';
-    snackbarFailed.value = true;
-    return null;
-  }
-  try {
-    const { data } = await axios.post(
-      `${Url}/Quotation/Quotes`,
-      buildPayload()
-    );
-    draftId.value = data.id;
-    draftQuoteNo.value = data.quote_no || '';
-    sessionStorage.setItem(DRAFT_ID_KEY, String(data.id));
-    sessionStorage.setItem(DRAFT_QUOTE_NO_KEY, data.quote_no || '');
-    return data.id;
-  } catch (error) {
-    console.error(error);
-    errorMessage.value =
-      error.response?.data?.error || 'Tạo báo giá nháp thất bại';
-    snackbarFailed.value = true;
-    return null;
-  }
-}
-
-watch(step, async (value) => {
-  if (value === 3 && !draftId.value) {
-    await ensureDraft();
-  }
-  if (value === 5) {
-    await loadComponentPriceTotal();
-  }
-});
 
 async function save(exportAfter) {
   if (saving.value) return;
@@ -2278,21 +1623,38 @@ async function save(exportAfter) {
     snackbarFailed.value = true;
     return;
   }
+  if (archiveFile.value) {
+    const archiveName = String(archiveFile.value.name || '').toLowerCase();
+    const archiveExt = archiveName.includes('.')
+      ? archiveName.slice(archiveName.lastIndexOf('.'))
+      : '';
+    if (!['.zip', '.rar'].includes(archiveExt)) {
+      errorMessage.value = 'File lưu trữ phải là .zip hoặc .rar';
+      snackbarFailed.value = true;
+      step.value = 2;
+      return;
+    }
+    if (Number(archiveFile.value.size) > 50 * 1024 * 1024) {
+      errorMessage.value = 'File lưu trữ vượt quá 50MB';
+      snackbarFailed.value = true;
+      step.value = 2;
+      return;
+    }
+  }
   saving.value = true;
   try {
     const payload = buildPayload();
-    let data;
-    if (draftId.value) {
-      await axios.put(`${Url}/Quotation/Quotes/${draftId.value}`, payload);
-      data = { id: draftId.value, quote_no: draftQuoteNo.value };
-    } else {
-      const response = await axios.post(`${Url}/Quotation/Quotes`, payload);
-      data = response.data;
+    const formData = new FormData();
+    formData.append('payload', JSON.stringify(payload));
+    if (archiveFile.value) {
+      formData.append('archive', archiveFile.value);
     }
+    const response = await axios.post(`${Url}/Quotation/Quotes`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    const data = response.data;
     message.value = `Đã lưu báo giá ${data.quote_no}`;
     snackbarSuccess.value = true;
-    sessionStorage.removeItem(DRAFT_ID_KEY);
-    sessionStorage.removeItem(DRAFT_QUOTE_NO_KEY);
     if (exportAfter) {
       try {
         await downloadQuote(data.id, data.quote_no);
@@ -2302,10 +1664,6 @@ async function save(exportAfter) {
     }
     router.push(`/Bao-gia/${data.id}`);
   } catch (error) {
-    if (isDraftMissingError(error)) {
-      onDraftExpired();
-      return;
-    }
     console.error(error);
     errorMessage.value = error.response?.data?.error || 'Lưu báo giá thất bại';
     snackbarFailed.value = true;
@@ -2315,11 +1673,6 @@ async function save(exportAfter) {
 }
 
 onMounted(async () => {
-  const storedDraftId = Number(sessionStorage.getItem(DRAFT_ID_KEY));
-  if (storedDraftId > 0 && (await validateStoredDraft(storedDraftId))) {
-    draftId.value = storedDraftId;
-    draftQuoteNo.value = sessionStorage.getItem(DRAFT_QUOTE_NO_KEY) || '';
-  }
   await Promise.all([loadInitial(), loadVcbRate()]);
   applyCustomerPreset();
 });

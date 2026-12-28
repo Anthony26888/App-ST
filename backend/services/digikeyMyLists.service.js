@@ -167,8 +167,10 @@ async function deleteList(username, listId) {
 }
 
 function buildRequestedParts(bomLines, quoteNo, boardQty) {
+  const boards = Math.max(1, Math.round(Number(boardQty) || 1));
   return (bomLines || []).map((line) => {
-    const quantity = Math.max(1, Math.ceil(Number(line.quantity) || 0));
+    const qtyTotal = Number(line.quantity) || Number(line.quantity_per_board) * boards;
+    const quantity = Math.max(1, Math.ceil(qtyTotal || 0));
     return {
       RequestedPartNumber: line.mpn || line.raw_mpn || "",
       OriginalPartNumber: line.raw_mpn || line.mpn || "",

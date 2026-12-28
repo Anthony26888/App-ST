@@ -1,4 +1,6 @@
 const db = require("../../database.js");
+const fs = require("fs");
+const path = require("path");
 const { getCaller } = require("../../middleware/auth.js");
 const { formatDateLocal } = require("../../utils/date.js");
 const { resolveBomLines } = require("../../utils/bomPricing.js");
@@ -24,12 +26,15 @@ const {
 const {
   applyTaxToRows,
   applyQuoteComponentTaxes,
-} = require("../../services/Quotation/componentTax.service.js");
-const {
+} = require("../../services/Quotation/componentTax.service.js");const {
   suggestPadProcess,
 } = require("../../services/Quotation/aiPadProcess.service.js");
 
 const ALLOWED_STATUS = ["Nháp", "Đã gửi", "Chấp nhận", "Từ chối", "Hết hạn"];
+
+function round2(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
 
 const all = (sql, params = []) =>
   new Promise((resolve, reject) =>
@@ -240,6 +245,11 @@ async function getQuoteBundle(id) {
     `SELECT * FROM QuotationCostLines WHERE quotation_id = ? ORDER BY id ASC`,
     [id],
   );
+  const attachments = await all(
+    `SELECT id, quotation_id, file_name, file_path, type, uploaded_at
+     FROM QuotationAttachments WHERE quotation_id = ? ORDER BY id ASC`,
+    [id],
+  ).catch(() => []);
   return {
     quote,
     items: items.map((item) => ({
@@ -247,7 +257,37 @@ async function getQuoteBundle(id) {
       warnings: parseJson(item.warnings, []),
     })),
     cost_lines: costLines,
+    attachments: (attachments || []).map((row) => ({
+      ...row,
+      file_size: (() => {
+        try {
+          const full = path.join(__dirname, "..", "..", row.file_path || "");
+          return fs.existsSync(full) ? fs.statSync(full).size : null;
+        } catch {
+          return null;
+        }
+      })(),
+    })),
   };
+}
+
+function sanitizeFileName(name) {
+  const base = path.basename(String(name || "archive.zip"));
+  const cleaned = base.replace(/[^\w.\- ]+/g, "_").trim();
+  return cleaned || "archive.zip";
+}
+
+function parseQuoteBody(req) {
+  const body = req.body || {};
+  if (typeof body.payload === "string" && body.payload.trim()) {
+    try {
+      const parsed = JSON.parse(body.payload);
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch {
+      // fall through to plain body fields
+    }
+  }
+  return body;
 }
 
 async function getSaleProfile(username) {
@@ -275,15 +315,22 @@ async function getQuoteExportBundle(id) {
     `SELECT * FROM QuotationComponentImports WHERE quotation_id = ?`,
     [id],
   );
+  const quote = bundle.quote || {};
   const rawComponentPrices = await all(
     `SELECT * FROM QuotationComponentPrices WHERE quotation_id = ?`,
     [id],
   );
   const componentPrices = await applyQuoteComponentTaxes(
     id,
-    rawComponentPrices || [],
+    (rawComponentPrices || []).map((row) => ({
+      ...row,
+      quantity_total: round2(
+        Number(row.quantity_total) ||
+          (Number(row.quantity_purchased) || Number(row.quantity_requested) || 0) *
+            Math.max(1, Number(quote.board_qty) || 1),
+      ),
+    })),
   );
-  const quote = bundle.quote || {};
   const adjustedComponentPrices = applyPriceAdjustToRows(
     componentPrices,
     quote.price_adjust_percent,
@@ -339,19 +386,19 @@ async function cloneComponentPrices(oldQuotationId, newQuotationId) {
   if (prices.length) {
     await run(
       `INSERT INTO QuotationComponentPrices
-       (quotation_id, line_no, source_index, mpn, requested_mpn, original_mpn,
-        manufacturer, description, digikey_pn, digikey_unique_id,
-        quantity_requested, quantity_purchased, moq, pack_type, selected_pack_type,
-        unit_price_usd, extended_price_usd, availability, quantity_available,
-        stock_status, lead_time, lead_weeks, part_status, rohs_status,
-        country_of_origin, us_tariff, unit_of_measure, customer_reference,
-        reference_designator, product_notes, match_status, matched_line_nos,
-        warnings, price_source, image_url, thumbnail_url,
-        reference_unit_price_usd, reference_extended_price_usd, reference_moq,
-        imported_at)
+        (quotation_id, line_no, source_index, mpn, requested_mpn, original_mpn,
+         manufacturer, description, digikey_pn, digikey_unique_id,
+         quantity_requested, quantity_purchased, quantity_total, moq, pack_type, selected_pack_type,
+         unit_price_usd, extended_price_usd, availability, quantity_available,
+         stock_status, lead_time, lead_weeks, part_status, rohs_status,
+         country_of_origin, us_tariff, unit_of_measure, customer_reference,
+         reference_designator, product_notes, match_status, matched_line_nos,
+         warnings, price_source, image_url, thumbnail_url,
+         reference_unit_price_usd, reference_extended_price_usd, reference_moq,
+         imported_at)
        SELECT ?, line_no, source_index, mpn, requested_mpn, original_mpn,
         manufacturer, description, digikey_pn, digikey_unique_id,
-        quantity_requested, quantity_purchased, moq, pack_type, selected_pack_type,
+        quantity_requested, quantity_purchased, quantity_total, moq, pack_type, selected_pack_type,
         unit_price_usd, extended_price_usd, availability, quantity_available,
         stock_status, lead_time, lead_weeks, part_status, rohs_status,
         country_of_origin, us_tariff, unit_of_measure, customer_reference,
@@ -422,6 +469,135 @@ async function insertCostLines(quotationId, costLines) {
   }
 }
 
+async function insertComponentPrices(quotationId, rows, boardQty = 1, timestamp = null) {
+  const boards = Math.max(1, Math.round(toNumber(boardQty, 1)));
+  const ts = timestamp || nowIso();
+  for (const row of rows || []) {
+    const qtyReq = Math.max(0, round2(toNumber(row.quantity_requested)));
+    const qtyPur = Math.max(0, round2(toNumber(row.quantity_purchased)));
+    const qtyTotal = round2(
+      toNumber(row.quantity_total) || round2((qtyPur || qtyReq) * boards),
+    );
+    await run(
+      `INSERT INTO QuotationComponentPrices
+       (quotation_id, line_no, source_index, mpn, requested_mpn, original_mpn,
+        manufacturer, description, digikey_pn, digikey_unique_id, mouser_pn,
+        quantity_requested, quantity_purchased, quantity_total, moq, pack_type, selected_pack_type,
+        unit_price_usd, extended_price_usd, availability, quantity_available,
+        stock_status, lead_time, lead_weeks, part_status, rohs_status,
+        country_of_origin, us_tariff, unit_of_measure, customer_reference,
+        reference_designator, product_notes, match_status, matched_line_nos,
+        warnings, price_source, image_url, thumbnail_url,
+        reference_unit_price_usd, reference_extended_price_usd, reference_moq,
+        imported_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        quotationId,
+        row.line_no != null ? Number(row.line_no) : null,
+        row.source_index != null ? Number(row.source_index) : null,
+        row.mpn || "",
+        row.requested_mpn || "",
+        row.original_mpn || "",
+        row.manufacturer || "",
+        row.description || "",
+        row.digikey_pn || "",
+        row.digikey_unique_id || "",
+        row.mouser_pn || "",
+        qtyReq,
+        qtyPur,
+        qtyTotal,
+        round2(toNumber(row.moq)),
+        row.pack_type || "",
+        row.selected_pack_type || "",
+        round2(toNumber(row.unit_price_usd)),
+        round2(toNumber(row.extended_price_usd)),
+        row.availability != null ? Number(row.availability) : null,
+        row.quantity_available != null ? Number(row.quantity_available) : null,
+        row.stock_status || "",
+        row.lead_time || "",
+        row.lead_weeks || "",
+        row.part_status || "",
+        row.rohs_status || "",
+        row.country_of_origin || "",
+        row.us_tariff || "",
+        row.unit_of_measure || "",
+        row.customer_reference || "",
+        row.reference_designator || "",
+        row.product_notes || "",
+        row.match_status || "",
+        JSON.stringify(Array.isArray(row.matched_line_nos) ? row.matched_line_nos : []),
+        JSON.stringify(Array.isArray(row.warnings) ? row.warnings : []),
+        row.price_source || (toNumber(row.extended_price_usd) > 0 ? "mylists" : "none"),
+        row.image_url || "",
+        row.thumbnail_url || row.image_url || "",
+        round2(toNumber(row.reference_unit_price_usd)),
+        round2(toNumber(row.reference_extended_price_usd)),
+        round2(toNumber(row.reference_moq)),
+        ts,
+      ],
+    );
+  }
+}
+
+async function insertComponentImport(quotationId, imp, summary) {
+  if (!imp) return false;
+  const ts = nowIso();
+  await run(
+    `INSERT INTO QuotationComponentImports
+     (quotation_id, source, source_file, digikey_list_id, digikey_list_name,
+      digikey_list_created_at, status, error_message, exchange_rate, total_usd,
+      line_count, priced_count, matched_count, missing_count, bom_hash,
+      my_lists_calls, product_info_calls, mouser_calls, retry_count, quota_remaining,
+      started_at, finished_at, imported_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'success', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+     ON CONFLICT(quotation_id) DO UPDATE SET
+       source = excluded.source,
+       source_file = excluded.source_file,
+       digikey_list_id = excluded.digikey_list_id,
+       digikey_list_name = excluded.digikey_list_name,
+       digikey_list_created_at = excluded.digikey_list_created_at,
+       status = 'success',
+       error_message = NULL,
+       exchange_rate = excluded.exchange_rate,
+       total_usd = excluded.total_usd,
+       line_count = excluded.line_count,
+       priced_count = excluded.priced_count,
+       matched_count = excluded.matched_count,
+       missing_count = excluded.missing_count,
+       bom_hash = excluded.bom_hash,
+       my_lists_calls = excluded.my_lists_calls,
+       product_info_calls = excluded.product_info_calls,
+       mouser_calls = excluded.mouser_calls,
+       retry_count = 0,
+       quota_remaining = excluded.quota_remaining,
+       finished_at = excluded.finished_at,
+       imported_at = excluded.imported_at`,
+    [
+      quotationId,
+      imp.source || "auto",
+      imp.source_file || "",
+      imp.digikey_list_id || "",
+      imp.digikey_list_name || "",
+      imp.digikey_list_created_at || ts,
+      Math.max(0, toNumber(imp.exchange_rate)),
+      round2(toNumber(summary?.total_usd)),
+      Number(summary?.line_count) || 0,
+      Number(summary?.priced_count) || 0,
+      Number(summary?.matched_count) || 0,
+      Number(summary?.missing_count) || 0,
+      imp.bom_hash || summary?.bom_hash || "",
+      Number(imp.my_lists_calls) || 0,
+      Number(imp.product_info_calls) || 0,
+      Number(imp.mouser_calls) || 0,
+      imp.quota_remaining || "{}",
+      imp.started_at || ts,
+      imp.finished_at || ts,
+      ts,
+    ],
+  );
+  return true;
+}
+
 function computeQuoteDisplayTotal(
   quote,
   items,
@@ -480,6 +656,12 @@ function sanitizeQuotePayload(body = {}) {
     created_by: String(body.created_by || "").trim(),
     items: Array.isArray(body.items) ? body.items : [],
     cost_lines: Array.isArray(body.cost_lines) ? body.cost_lines : [],
+    component_prices: Array.isArray(body.component_prices) ? body.component_prices : [],
+    component_import:
+      body.component_import && typeof body.component_import === "object"
+        ? body.component_import
+        : null,
+    price_adjust_percent: Math.max(-100, toNumber(body.price_adjust_percent)),
   };
 }
 
@@ -1297,8 +1479,16 @@ module.exports = (io) => ({
   },
 
   async createQuote(req, res) {
+    let savedArchivePath = null;
     try {
-      const payload = sanitizeQuotePayload(req.body);
+      const payload = sanitizeQuotePayload(parseQuoteBody(req));
+      const archiveFile = req.file || null;
+      if (archiveFile) {
+        const ext = path.extname(archiveFile.originalname || "").toLowerCase();
+        if (![".zip", ".rar"].includes(ext)) {
+          return res.status(400).json({ error: "Chỉ chấp nhận file .zip hoặc .rar" });
+        }
+      }
       if (!payload.project_name && !payload.customer_name) {
         return res.status(400).json({ error: "Thiếu khách hàng hoặc tên dự án" });
       }
@@ -1316,6 +1506,52 @@ module.exports = (io) => ({
         });
       }
 
+      const hasComponentPrices = Array.isArray(payload.component_prices) && payload.component_prices.length;
+      const taxedComponentRows = hasComponentPrices
+        ? await applyTaxToRows(
+            payload.component_prices.map((row) => ({
+              ...row,
+              quantity_total: round2(
+                toNumber(row.quantity_total) ||
+                  (toNumber(row.quantity_purchased) || toNumber(row.quantity_requested)) *
+                    payload.board_qty,
+              ),
+            })),
+            book.id
+              ? await all(
+                  `SELECT * FROM PriceBookTaxKeywords WHERE price_book_id = ? ORDER BY LENGTH(keyword) DESC, id ASC`,
+                  [book.id],
+                )
+              : [],
+            payload.items,
+          )
+        : [];
+      const componentSummary = taxedComponentRows.length
+        ? {
+            total_usd: round2(
+              applyPriceAdjustToRows(taxedComponentRows, payload.price_adjust_percent).reduce(
+                (sum, row) => sum + Math.max(0, toNumber(row.extended_price_usd)),
+                0,
+              ),
+            ),
+            line_count: taxedComponentRows.length,
+            priced_count: taxedComponentRows.filter((r) => toNumber(r.extended_price_usd) > 0).length,
+            matched_count: taxedComponentRows.filter(
+              (r) => r.price_source && r.price_source !== "none" && toNumber(r.extended_price_usd) > 0,
+            ).length,
+            missing_count: taxedComponentRows.filter((r) =>
+              ["NO_MATCH", "MISSING_IN_LIST", "UNMATCHED", "NO_MPN"].includes(String(r.match_status || "")),
+            ).length,
+          }
+        : null;
+      const componentTotal = hasComponentPrices
+        ? computeComponentTotal(
+            taxedComponentRows,
+            payload.component_import || { exchange_rate: payload.nre_exchange_rate },
+            payload.price_adjust_percent,
+          )
+        : { total_vnd: 0, total_usd: 0, exchange_rate: 0 };
+
       const totals = computeTotals(
         payload.items,
         payload.cost_lines,
@@ -1325,6 +1561,7 @@ module.exports = (io) => ({
         payload.nre_cost_usd,
         payload.nre_exchange_rate,
         payload.extra_cost_percent,
+        componentTotal.total_vnd,
       );
       const timestamp = nowIso();
 
@@ -1382,9 +1619,56 @@ module.exports = (io) => ({
           payload.nre_exchange_rate > 0,
         );
         await insertCostLines(quotationId, payload.cost_lines);
+        if (hasComponentPrices) {
+          await insertComponentPrices(
+            quotationId,
+            taxedComponentRows,
+            payload.board_qty,
+            timestamp,
+          );
+          await insertComponentImport(
+            quotationId,
+            {
+              ...(payload.component_import || {}),
+              source: payload.component_import?.source || "auto",
+              exchange_rate:
+                toNumber(payload.component_import?.exchange_rate) ||
+                toNumber(payload.nre_exchange_rate) ||
+                0,
+            },
+            componentSummary,
+          );
+        }
+        if (archiveFile) {
+          const safeQuoteNo = String(quoteNo || quotationId || "quote").replace(/[^\w\-]+/g, "_");
+          const dir = path.join(__dirname, "..", "..", "uploads", "quotations", safeQuoteNo);
+          fs.mkdirSync(dir, { recursive: true });
+          const safeName = sanitizeFileName(archiveFile.originalname);
+          const uniqueName = `${quotationId}-${Date.now()}-${safeName}`;
+          savedArchivePath = path.join(dir, uniqueName);
+          fs.copyFileSync(archiveFile.path, savedArchivePath);
+          const relativePath = path
+            .relative(path.join(__dirname, "..", ".."), savedArchivePath)
+            .split(path.sep)
+            .join("/");
+          await run(
+            `INSERT INTO QuotationAttachments (quotation_id, file_name, file_path, type, uploaded_at)
+             VALUES (?, ?, ?, ?, ?)`,
+            [
+              quotationId,
+              safeName,
+              relativePath,
+              path.extname(safeName).toLowerCase(),
+              timestamp,
+            ],
+          );
+        }
         await run("COMMIT");
       } catch (error) {
-        await run("ROLLBACK");
+        await run("ROLLBACK").catch(() => {});
+        if (savedArchivePath && fs.existsSync(savedArchivePath)) {
+          try { fs.unlinkSync(savedArchivePath); } catch {}
+        }
         throw error;
       }
 
@@ -1399,6 +1683,31 @@ module.exports = (io) => ({
       res.json({ id: quotationId, quote_no: quoteNo, message: "Đã tạo báo giá" });
     } catch (error) {
       console.error("Tạo báo giá lỗi:", error);
+      res.status(500).json({ error: error.message });
+    } finally {
+      if (req.file?.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch {}
+      }
+    }
+  },
+
+  async downloadAttachment(req, res) {
+    try {
+      const quoteId = Number(req.params.id);
+      const attachmentId = Number(req.params.attachmentId);
+      const quote = await get(`SELECT id, quote_no FROM Quotations WHERE id = ?`, [quoteId]);
+      if (!quote) return res.status(404).json({ error: "Không tìm thấy báo giá" });
+      const row = await get(
+        `SELECT * FROM QuotationAttachments WHERE id = ? AND quotation_id = ?`,
+        [attachmentId, quoteId],
+      );
+      if (!row) return res.status(404).json({ error: "Không tìm thấy file đính kèm" });
+      const fullPath = path.join(__dirname, "..", "..", row.file_path || "");
+      if (!fs.existsSync(fullPath)) {
+        return res.status(404).json({ error: "File không còn tồn tại trên hệ thống" });
+      }
+      res.download(fullPath, row.file_name || path.basename(fullPath));
+    } catch (error) {
       res.status(500).json({ error: error.message });
     }
   },
@@ -1675,7 +1984,14 @@ module.exports = (io) => ({
   async updateStatus(req, res) {
     try {
       const { id } = req.params;
-      const { status, username } = req.body || {};
+      const { status } = req.body || {};
+      const callerUsername = getCaller(req).username;
+      const caller = callerUsername
+        ? await get(`SELECT Level FROM Users WHERE Username = ?`, [callerUsername])
+        : null;
+      if (!caller || !["Admin", "Quản lý kinh doanh"].includes(caller.Level)) {
+        return res.status(403).json({ error: "Không có quyền đổi trạng thái" });
+      }
       if (!ALLOWED_STATUS.includes(status)) {
         return res.status(400).json({ error: "Trạng thái không hợp lệ" });
       }
@@ -1691,7 +2007,7 @@ module.exports = (io) => ({
       );
       await writeAudit("Quotation", Number(id), "status", {
         status: old.status,
-      }, { status }, username || req.body?.created_by);
+      }, { status }, callerUsername);
       if (io) io.emit("QuotationUpdate");
       res.json({ message: "Đã cập nhật trạng thái" });
     } catch (error) {
@@ -1880,6 +2196,11 @@ module.exports = (io) => ({
       for (const id of ids) {
         const bundle = await getQuoteExportBundle(id);
         if (!bundle) continue;
+        if (bundle.quote.status !== "Chấp nhận") {
+          return res.status(400).json({
+            error: `Báo giá ${bundle.quote.quote_no || id} chưa ở trạng thái Chấp nhận`,
+          });
+        }
         if (firstCustomer === null) {
           firstCustomer = bundle.quote.customer_name || "";
         } else if ((bundle.quote.customer_name || "") !== firstCustomer) {

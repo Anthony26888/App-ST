@@ -35,6 +35,16 @@ function money(value) {
   return Number(value) || 0;
 }
 
+function round2(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+function formatMoney(value) {
+  return new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: 0,
+  }).format(Math.round(round2(value)));
+}
+
 function warningsText(value) {
   if (Array.isArray(value)) return value.join(", ");
   return String(value || "");
@@ -232,9 +242,7 @@ async function buildComponentPriceWorkbook(quote, importRow, prices) {
     : "";
   ws.getCell("A4").value = `Tổng linh kiện USD/board: $${totalUsd.toFixed(
     2,
-  )}  |  Tổng VND/board: ${Math.round(totalUsd * exchangeRate).toLocaleString(
-    "en-US",
-  )} đ  |  Số dòng: ${(prices || []).length}  |  Có giá: ${pricedCount}  |  Không giá: ${noPriceCount}${referenceText}${nonStockText}`;
+      )}  |  Tổng VND/board: ${formatMoney(round2(totalUsd) * exchangeRate)} đ  |  Số dòng: ${(prices || []).length}  |  Có giá: ${pricedCount}  |  Không giá: ${noPriceCount}${referenceText}${nonStockText}`;
   ws.getCell("A4").alignment = { horizontal: "center" };
   ws.getCell("A4").font = { bold: true, color: { argb: "FF0F766E" } };
 

@@ -152,10 +152,9 @@ function buildPl1Columns({ hasPair2 = true, hasPair3 = true } = {}) {
   }
   columns.qty = next;
   columns.unit = next + 1;
-  columns.reason = next + 2;
-  columns.viTri = next + 3;
-  columns.donGia = next + 4;
-  columns.thanhTien = next + 5;
+  columns.viTri = next + 2;
+  columns.donGia = next + 3;
+  columns.thanhTien = next + 4;
   return columns;
 }
 
@@ -176,7 +175,6 @@ function writePl1Header(pl1Ws, columns, { hasPair2, hasPair3 }) {
   }
   labels[columns.qty - 1] = "Số lượng/ \n1 mạch";
   labels[columns.unit - 1] = "Đơn vị tính";
-  labels[columns.reason - 1] = "Lý do không đủ 3 mã tương đương";
   labels[columns.viTri - 1] = "Vị trí";
   labels[columns.donGia - 1] = "Đơn giá";
   labels[columns.thanhTien - 1] = "Thành tiền";
@@ -188,8 +186,6 @@ function writePl1Header(pl1Ws, columns, { hasPair2, hasPair3 }) {
 }
 
 function compactPl1Worksheet(pl1Ws, { hasPair2, hasPair3, columns }) {
-  if (hasPair2 && hasPair3) return;
-
   const titleCell = pl1Ws.getCell("A1");
   const titleValue = cloneValue(titleCell.value);
   const titleStyle = {
@@ -203,6 +199,8 @@ function compactPl1Worksheet(pl1Ws, { hasPair2, hasPair3, columns }) {
   };
   const titleHeight = pl1Ws.getRow(1).height;
 
+  // Bỏ cột "Lý do không đủ 3 mã tương đương" (cột 12 trong template) luôn.
+  pl1Ws.spliceColumns(12, 1);
   if (!hasPair3) pl1Ws.spliceColumns(8, 2);
   if (!hasPair2) pl1Ws.spliceColumns(6, 2);
 
@@ -314,6 +312,10 @@ function buildPl1Data(bundle) {
     if (!g.mpn3 && item.mpn3) g.mpn3 = item.mpn3;
   }
 
+  const hasComponentPricing = (component_prices || []).some((p) =>
+    isMyListsPriceRow(p),
+  );
+
   const rows = [];
   let vtlkTotal = 0;
   for (const [, g] of groups) {
@@ -324,9 +326,16 @@ function buildPl1Data(bundle) {
 
     let lineTotal;
     let unitVnd;
+    let noPrice = false;
     if (hasDigiKeyPrice) {
       unitVnd = unitUsd * exchangeRate;
       lineTotal = unitVnd * g.qtyPerBoard;
+    } else if (hasComponentPricing) {
+      // Đã có bảng giá linh kiện: dòng không có giá thì để trống, không lấy
+      // giá công pad trong BOM thay thế.
+      unitVnd = 0;
+      lineTotal = 0;
+      noPrice = true;
     } else {
       lineTotal = g.storedLineTotalPerBoard;
       unitVnd = g.qtyPerBoard > 0 ? lineTotal / g.qtyPerBoard : 0;
@@ -346,6 +355,7 @@ function buildPl1Data(bundle) {
       viTri: g.designators.join(", "),
       donGia: unitVnd,
       thanhTien: lineTotal,
+      noPrice,
     });
   }
 
@@ -640,13 +650,17 @@ function writePl1Rows(pl1Ws, summaries, columns = buildPl1Columns()) {
       }
       row.getCell(columns.qty).value = r.qtyPerBoard;
       row.getCell(columns.unit).value = r.donVi;
-      row.getCell(columns.reason).value = "";
       row.getCell(columns.viTri).value = r.viTri;
-      row.getCell(columns.donGia).value = r.donGia;
-      row.getCell(columns.thanhTien).value = {
-        formula: `${columnLetter(columns.qty)}${rowNum}*${columnLetter(columns.donGia)}${rowNum}`,
-        result: r.thanhTien,
-      };
+      if (r.noPrice) {
+        row.getCell(columns.donGia).value = null;
+        row.getCell(columns.thanhTien).value = null;
+      } else {
+        row.getCell(columns.donGia).value = r.donGia;
+        row.getCell(columns.thanhTien).value = {
+          formula: `${columnLetter(columns.qty)}${rowNum}*${columnLetter(columns.donGia)}${rowNum}`,
+          result: r.thanhTien,
+        };
+      }
     }
 
     const itemEndRow = currentRow + s.pl1Rows.length;
@@ -770,7 +784,7 @@ async function buildCustomerQuoteWorkbook(bundles) {
       vtlk,
       hValue,
       unitTotal,
-      amount: Math.round(unitTotal * boardQty),
+      amount: Math.round((Number(unitTotal) * boardQty + Number.EPSILON) * 100) / 100,
       leadTime: b.quote.lead_time || "",
       pl1Rows: pl1.rows,
     };

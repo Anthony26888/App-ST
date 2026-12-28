@@ -17,7 +17,7 @@ try {
 const { buildCustomerQuoteWorkbook } = require("../utils/customerQuoteExcel.js");
 const db = require("../database.js");
 
-function makeBundle(items) {
+function makeBundle(items, overrides = {}) {
   return {
     quote: {
       id: 1,
@@ -42,6 +42,7 @@ function makeBundle(items) {
     cost_lines: [],
     component_import: { exchange_rate: 0 },
     component_prices: [],
+    ...overrides,
   };
 }
 
@@ -66,8 +67,8 @@ function item(overrides = {}) {
   };
 }
 
-async function exportWorkbook(items) {
-  const buffer = await buildCustomerQuoteWorkbook([makeBundle(items)]);
+async function exportWorkbook(items, overrides = {}) {
+  const buffer = await buildCustomerQuoteWorkbook([makeBundle(items, overrides)]);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
   return workbook;
@@ -113,16 +114,17 @@ describe("customer quote excel - sheet PL1", () => {
     const header = pl1.getRow(2);
     const data = pl1.getRow(4);
 
-    expectTitle(pl1, "K");
+    expectTitle(pl1, "J");
     expect(headerTexts(header)).not.toMatch(/tham khảo 2/);
     expect(headerTexts(header)).not.toMatch(/tham khảo 3/);
+    expect(headerTexts(header)).not.toMatch(/Lý do/);
     expect(cellText(header, 6)).toMatch(/Số lượng/);
-    expect(cellText(header, 11)).toBe("Thành tiền");
+    expect(cellText(header, 10)).toBe("Thành tiền");
     expect(data.getCell(6).value).toBe(2);
-    expect(data.getCell(10).value).toBe(1000);
-    expect(data.getCell(11).value.formula).toBe("F4*J4");
-    expectGroupTotal(pl1, "K3", "SUM(K4:K4)");
-    expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!K3");
+    expect(data.getCell(9).value).toBe(1000);
+    expect(data.getCell(10).value.formula).toBe("F4*I4");
+    expectGroupTotal(pl1, "J3", "SUM(J4:J4)");
+    expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!J3");
   });
 
   test("giữ cặp tham khảo 2, xoá cặp tham khảo 3", async () => {
@@ -134,16 +136,18 @@ describe("customer quote excel - sheet PL1", () => {
     const header = pl1.getRow(2);
     const data = pl1.getRow(4);
 
-    expectTitle(pl1, "M");
+    expectTitle(pl1, "L");
     expect(cellText(header, 6)).toMatch(/tham khảo 2/);
     expect(cellText(header, 7)).toBe("Mã tham khảo 2");
     expect(headerTexts(header)).not.toMatch(/tham khảo 3/);
+    expect(headerTexts(header)).not.toMatch(/Lý do/);
     expect(data.getCell(6).value).toBe("MFR-2");
     expect(data.getCell(7).value).toBe("MPN-2");
     expect(data.getCell(8).value).toBe(2);
-    expect(data.getCell(13).value.formula).toBe("H4*L4");
-    expectGroupTotal(pl1, "M3", "SUM(M4:M4)");
-    expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!M3");
+    expect(data.getCell(11).value).toBe(1000);
+    expect(data.getCell(12).value.formula).toBe("H4*K4");
+    expectGroupTotal(pl1, "L3", "SUM(L4:L4)");
+    expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!L3");
   });
 
   test("xoá cặp tham khảo 2, giữ cặp tham khảo 3", async () => {
@@ -155,16 +159,18 @@ describe("customer quote excel - sheet PL1", () => {
     const header = pl1.getRow(2);
     const data = pl1.getRow(4);
 
-    expectTitle(pl1, "M");
+    expectTitle(pl1, "L");
     expect(headerTexts(header)).not.toMatch(/tham khảo 2/);
+    expect(headerTexts(header)).not.toMatch(/Lý do/);
     expect(cellText(header, 6)).toMatch(/tham khảo 3/);
     expect(cellText(header, 7)).toBe("Mã tham khảo 3");
     expect(data.getCell(6).value).toBe("MFR-3");
     expect(data.getCell(7).value).toBe("MPN-3");
     expect(data.getCell(8).value).toBe(2);
-    expect(data.getCell(13).value.formula).toBe("H4*L4");
-    expectGroupTotal(pl1, "M3", "SUM(M4:M4)");
-    expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!M3");
+    expect(data.getCell(11).value).toBe(1000);
+    expect(data.getCell(12).value.formula).toBe("H4*K4");
+    expectGroupTotal(pl1, "L3", "SUM(L4:L4)");
+    expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!L3");
   });
 
   test("giữ nguyên cả hai cặp khi có đủ dữ liệu", async () => {
@@ -181,13 +187,74 @@ describe("customer quote excel - sheet PL1", () => {
     const header = pl1.getRow(2);
     const data = pl1.getRow(4);
 
-    expectTitle(pl1, "O");
+    expectTitle(pl1, "N");
     expect(cellText(header, 6)).toMatch(/tham khảo 2/);
     expect(cellText(header, 8)).toMatch(/tham khảo 3/);
+    expect(headerTexts(header)).not.toMatch(/Lý do/);
     expect(data.getCell(6).value).toBe("MFR-2");
     expect(data.getCell(8).value).toBe("MFR-3");
-    expect(data.getCell(15).value.formula).toBe("J4*N4");
-    expectGroupTotal(pl1, "O3", "SUM(O4:O4)");
-    expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!O3");
+    expect(data.getCell(14).value.formula).toBe("J4*M4");
+    expectGroupTotal(pl1, "N3", "SUM(N4:N4)");
+    expect(pl2.getCell("H3").value.formula).toContain("'PL1. Chi tiết VTLK'!N3");
+  });
+
+  test("dòng không có giá linh kiện để trống, không lấy giá công pad", async () => {
+    const workbook = await exportWorkbook(
+      [
+        item({
+          line_no: 1,
+          designator: "C2",
+          mpn: "0402B104K250HI",
+          quantity_per_board: 10,
+          pad_count: 2,
+          unit: "pad",
+          unit_price: 500,
+          line_total: 10000,
+          manufacturer: "",
+        }),
+        item({
+          line_no: 2,
+          designator: "C1",
+          mpn: "CL21A106KAYNNNE",
+          quantity_per_board: 8,
+          unit: "con",
+          unit_price: 0,
+          line_total: 0,
+          manufacturer: "Samsung",
+        }),
+      ],
+      {
+        component_import: { exchange_rate: 26000 },
+        component_prices: [
+          {
+            mpn: "0402B104K250HI",
+            price_source: "none",
+            extended_price_usd: 0,
+            unit_price_usd: 0,
+          },
+          {
+            mpn: "CL21A106KAYNNNE",
+            price_source: "mouser",
+            unit_price_usd: 0.13,
+            extended_price_usd: 1.04,
+            quantity_requested: 8,
+            quantity_purchased: 8,
+          },
+        ],
+      },
+    );
+    const pl1 = workbook.getWorksheet("PL1. Chi tiết VTLK");
+    expect(pl1.getCell("A2").value).toBe("TT");
+    expect(pl1.getCell("J2").value).toBe("Thành tiền");
+
+    const noPriceRow = pl1.getRow(4);
+    const pricedRow = pl1.getRow(5);
+    expect(noPriceRow.getCell(5).value).toBe("0402B104K250HI");
+    expect(noPriceRow.getCell(9).value).toBeNull();
+    expect(noPriceRow.getCell(10).value).toBeNull();
+    expect(pricedRow.getCell(5).value).toBe("CL21A106KAYNNNE");
+    expect(pricedRow.getCell(9).value).toBeCloseTo(0.13 * 26000, 2);
+    expect(pricedRow.getCell(10).value.result).toBeCloseTo(0.13 * 26000 * 8, 2);
+    expectGroupTotal(pl1, "J3", "SUM(J4:J5)", 0.13 * 26000 * 8);
   });
 });

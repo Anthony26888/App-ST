@@ -523,6 +523,14 @@ module.exports = () => ({
   async createProject(req, res) {
     try {
       const username = getCaller(req).username;
+      const user = username
+        ? await get(`SELECT Level FROM Users WHERE Username = ?`, [username])
+        : null;
+      if (!user || !["Admin", "Quản lý mua hàng"].includes(user.Level)) {
+        return res.status(403).json({
+          error: "Không có quyền tạo dự án mua hàng",
+        });
+      }
       const id = await saveProject(null, req.body, username, true);
       const project = await getProject(id);
       res.status(201).json({ project });

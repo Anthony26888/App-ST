@@ -1,5 +1,7 @@
 const express = require("express");
 const multer = require("multer");
+const fs = require("fs");
+const path = require("path");
 const { requireAuthStrict } = require("../../middleware/auth.js");
 const { requireSession } = require("../../middleware/license.js");
 
@@ -7,6 +9,21 @@ const router = express.Router();
 const uploadComponentPrice = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
+});
+fs.mkdirSync(path.join(__dirname, "..", "..", "uploads", "quotations-tmp"), { recursive: true });
+const uploadArchive = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) =>
+      cb(null, path.join(__dirname, "..", "..", "uploads", "quotations-tmp")),
+    filename: (req, file, cb) =>
+      cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname || "")}`),
+  }),
+  limits: { fileSize: 50 * 1024 * 1024 },
+  fileFilter(req, file, cb) {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    if ([".zip", ".rar"].includes(ext)) return cb(null, true);
+    cb(new Error("Chỉ chấp nhận file .zip hoặc .rar"));
+  },
 });
 
 module.exports = (io) => {
@@ -54,7 +71,13 @@ module.exports = (io) => {
     controller.getVietcombankRate,
   );
   router.get("/Quotes", requireAuthStrict, requireSession(), controller.listQuotes);
-  router.post("/Quotes", requireAuthStrict, requireSession(), controller.createQuote);
+  router.post("/Quotes", requireAuthStrict, requireSession(), uploadArchive.single("archive"), controller.createQuote);
+  router.get(
+    "/Quotes/:id/Attachments/:attachmentId/download",
+    requireAuthStrict,
+    requireSession(),
+    controller.downloadAttachment,
+  );
   router.get("/Quotes/:id", requireAuthStrict, requireSession(), controller.getQuote);
   router.put("/Quotes/:id", requireAuthStrict, requireSession(), controller.updateQuote);
   router.put("/Quotes/:id/Info", requireAuthStrict, requireSession(), controller.updateQuoteInfo);
@@ -72,6 +95,12 @@ module.exports = (io) => {
   );
 
   // ---------- Giá linh kiện DigiKey ----------
+  router.post(
+    "/ComponentPrices/PreviewFetch",
+    requireAuthStrict,
+    requireSession(),
+    componentPriceController.previewFetch,
+  );
   router.get(
     "/Quotes/:id/ComponentPrices",
     requireAuthStrict,

@@ -45,6 +45,7 @@
       <v-card variant="elevated" elevation="0" class="rounded-xl border app-card-fill">
         <v-card-title class="d-flex align-center flex-wrap ga-2 pe-2">
           <v-btn
+            v-if="canCreateProject"
             prepend-icon="mdi-plus"
             variant="tonal"
             color="primary"
@@ -197,6 +198,10 @@ import {
 
 const Url = import.meta.env.VITE_API_URL;
 const router = useRouter();
+const levelUser = localStorage.getItem("LevelUser");
+const canCreateProject = computed(() =>
+  ["Admin", "Quản lý mua hàng"].includes(levelUser)
+);
 
 const projects = ref([]);
 const loading = ref(false);
@@ -260,6 +265,7 @@ async function loadProjects() {
 }
 
 function goCreate() {
+  if (!canCreateProject.value) return;
   router.push("/Kiem-tra-so-lieu/Tao-moi");
 }
 

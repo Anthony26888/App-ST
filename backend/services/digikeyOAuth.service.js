@@ -98,7 +98,15 @@ function cleanupStates() {
   }
 }
 
-function buildAuthorizeUrl(username) {
+function safeReturnTo(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (!raw.startsWith("/") || raw.startsWith("//")) return "";
+  if (raw.includes("://") || raw.includes("..")) return "";
+  return raw;
+}
+
+function buildAuthorizeUrl(username, options = {}) {
   const config = getConfig();
   if (!isConfigured()) {
     throw new Error(
@@ -106,8 +114,10 @@ function buildAuthorizeUrl(username) {
     );
   }
   const jti = crypto.randomUUID();
+  const owner = resolveTokenOwner(username);
+  const returnTo = safeReturnTo(options.returnTo);
   const state = jwt.sign(
-    { username, jti, purpose: "digikey-oauth" },
+    { username, jti, purpose: "digikey-oauth", owner, return_to: returnTo },
     AUTH_SECRET,
     { expiresIn: "10m" },
   );
@@ -374,6 +384,7 @@ module.exports = {
   getConfig,
   isConfigured,
   buildAuthorizeUrl,
+  safeReturnTo,
   consumeState,
   exchangeCode,
   saveTokens,

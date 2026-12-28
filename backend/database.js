@@ -992,6 +992,7 @@ db.serialize(() => {
       mouser_pn TEXT,
       quantity_requested REAL DEFAULT 0,
       quantity_purchased REAL DEFAULT 0,
+      quantity_total REAL DEFAULT 0,
       moq REAL DEFAULT 0,
       pack_type TEXT,
       selected_pack_type TEXT,
@@ -1097,6 +1098,7 @@ db.serialize(() => {
     `ALTER TABLE QuotationComponentPrices ADD COLUMN reference_extended_price_usd REAL DEFAULT 0`,
     `ALTER TABLE QuotationComponentPrices ADD COLUMN reference_moq REAL DEFAULT 0`,
     `ALTER TABLE QuotationComponentPrices ADD COLUMN mouser_pn TEXT`,
+    `ALTER TABLE QuotationComponentPrices ADD COLUMN quantity_total REAL DEFAULT 0`,
     `ALTER TABLE QuotationComponentImports ADD COLUMN mouser_calls INTEGER DEFAULT 0`,
   ]) {
     db.run(sql, () => {});
