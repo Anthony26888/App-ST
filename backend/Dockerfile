@@ -29,8 +29,10 @@ RUN npm install
 COPY . .
 
 # Entrypoint: tự npm install khi package-lock.json thay đổi (volume node_modules cũ)
+# sed bỏ \r phòng trường hợp file bị checkout dạng CRLF (Windows) -> tránh "set: Illegal option -"
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+ && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Port backend
 EXPOSE 3000

@@ -38,7 +38,9 @@ FROM nginx:stable-alpine as production-stage
 RUN sed -i 's/application\/javascript[[:space:]]\+js;/application\/javascript js mjs;/' /etc/nginx/mime.types
 
 COPY --from=build-stage /app/dist /usr/share/nginx/html
+# sed bỏ \r: file checkout dạng CRLF (Windows) sẽ làm nginx lỗi cấu hình
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+RUN sed -i 's/\r$//' /etc/nginx/conf.d/default.conf
 
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
