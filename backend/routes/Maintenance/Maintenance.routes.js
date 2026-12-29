@@ -1,8 +1,5 @@
 const express = require("express");
 const { requireAuthStrict } = require("../../middleware/auth.js");
-const {
-  buildMachineHistoryDocx,
-} = require("../../utils/machineHistoryDocx.js");
 const router = express.Router();
 
 module.exports = (io) => {
@@ -21,6 +18,9 @@ module.exports = (io) => {
   router.get("/Export/LichSuMay/:id", requireAuthStrict, async (req, res) => {
     try {
       const id = Number(req.params.id);
+      const {
+        buildMachineHistoryDocx,
+      } = require("../../utils/machineHistoryDocx.js");
       const result = await buildMachineHistoryDocx(id);
       if (!result) {
         return res.status(404).json({ error: "Không tìm thấy thiết bị" });

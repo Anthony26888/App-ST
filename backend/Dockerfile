@@ -28,8 +28,14 @@ RUN npm install
 # Copy project files
 COPY . .
 
+# Entrypoint: tự npm install khi package-lock.json thay đổi (volume node_modules cũ)
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
 # Port backend
 EXPOSE 3000
+
+ENTRYPOINT ["sh", "/usr/local/bin/docker-entrypoint.sh"]
 
 # Command to run the app
 CMD ["npm", "run", "dev"]
