@@ -2,9 +2,18 @@ const fs = require("fs");
 const path = require("path");
 const ExcelJS = require("exceljs");
 const JSZip = require("jszip");
-const { normalizeMpn, isMyListsPriceRow, toNumber } = require("./digikeyComponentPricing.js");
+const {
+  normalizeMpn,
+  isMyListsPriceRow,
+  toNumber,
+} = require("./digikeyComponentPricing.js");
 
-const TEMPLATE_PATH = path.join(__dirname, "..", "templates", "customer-quote-template.xlsx");
+const TEMPLATE_PATH = path.join(
+  __dirname,
+  "..",
+  "templates",
+  "customer-quote-template.xlsx",
+);
 const DRAWING_PATH = "xl/drawings/drawing1.xml";
 const COMPANY_INFO = [
   "CÔNG TY TNHH THƯƠNG MẠI SẢN XUẤT SIÊU THUẬT",
@@ -14,7 +23,20 @@ const COMPANY_INFO = [
   "Điện thoại: (028) 2210 6822 – Fax: (028) 2253 3691",
 ];
 
-const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+const ROMAN = [
+  "I",
+  "II",
+  "III",
+  "IV",
+  "V",
+  "VI",
+  "VII",
+  "VIII",
+  "IX",
+  "X",
+  "XI",
+  "XII",
+];
 
 function formatVnd(value) {
   return new Intl.NumberFormat("en-US").format(Math.round(Number(value) || 0));
@@ -52,7 +74,9 @@ function snapshotRows(ws, startRow, endRow, maxCol = 15) {
         font: cell.font ? { ...cell.font } : undefined,
         fill: cell.fill ? { ...cell.fill } : undefined,
         alignment: cell.alignment ? { ...cell.alignment } : undefined,
-        border: cell.border ? JSON.parse(JSON.stringify(cell.border)) : undefined,
+        border: cell.border
+          ? JSON.parse(JSON.stringify(cell.border))
+          : undefined,
         numFmt: cell.numFmt,
       });
     }
@@ -223,7 +247,9 @@ function getCostTotalByAliases(costLines, aliases) {
   return (costLines || [])
     .filter((line) => {
       const name = normalizeCostName(line.name);
-      return normalizedAliases.some((alias) => name === alias || name.endsWith(alias));
+      return normalizedAliases.some(
+        (alias) => name === alias || name.endsWith(alias),
+      );
     })
     .reduce((sum, line) => sum + (toNumber(line.amount) || 0), 0);
 }
@@ -305,9 +331,12 @@ function buildPl1Data(bundle) {
       boardQty,
       isBoardLayout,
     );
-    if (!g.manufacturer && item.manufacturer) g.manufacturer = item.manufacturer;
-    if (!g.manufacturer2 && item.manufacturer2) g.manufacturer2 = item.manufacturer2;
-    if (!g.manufacturer3 && item.manufacturer3) g.manufacturer3 = item.manufacturer3;
+    if (!g.manufacturer && item.manufacturer)
+      g.manufacturer = item.manufacturer;
+    if (!g.manufacturer2 && item.manufacturer2)
+      g.manufacturer2 = item.manufacturer2;
+    if (!g.manufacturer3 && item.manufacturer3)
+      g.manufacturer3 = item.manufacturer3;
     if (!g.mpn2 && item.mpn2) g.mpn2 = item.mpn2;
     if (!g.mpn3 && item.mpn3) g.mpn3 = item.mpn3;
   }
@@ -403,7 +432,8 @@ async function loadCompanyHeaderAnchors() {
   const drawing = zip.file(DRAWING_PATH);
   if (!drawing) return [];
   const xml = await drawing.async("string");
-  const anchors = xml.match(/<xdr:twoCellAnchor[\s\S]*?<\/xdr:twoCellAnchor>/g) || [];
+  const anchors =
+    xml.match(/<xdr:twoCellAnchor[\s\S]*?<\/xdr:twoCellAnchor>/g) || [];
   return anchors.filter((anchor) => /Straight Connector|TextBox/.test(anchor));
 }
 
@@ -420,7 +450,8 @@ async function injectCompanyHeader(buffer, anchors) {
   const drawing = zip.file(DRAWING_PATH);
   if (!drawing) return buffer;
   let xml = await drawing.async("string");
-  const existing = xml.match(/<xdr:twoCellAnchor[\s\S]*?<\/xdr:twoCellAnchor>/g) || [];
+  const existing =
+    xml.match(/<xdr:twoCellAnchor[\s\S]*?<\/xdr:twoCellAnchor>/g) || [];
   for (const anchor of existing) {
     if (/Straight Connector|TextBox/.test(anchor)) {
       xml = xml.replace(anchor, "");
@@ -439,11 +470,14 @@ async function stripInvalidWorkbookParts(buffer) {
     const workbookXml = (await workbookFile.async("string")).replace(
       /<definedNames\b[^>]*>([\s\S]*?)<\/definedNames>/g,
       (_match, body) => {
-        const definitions = body.match(/<definedName\b[\s\S]*?<\/definedName>/g) || [];
+        const definitions =
+          body.match(/<definedName\b[\s\S]*?<\/definedName>/g) || [];
         const valid = definitions.filter((definition) =>
           /name="_xlnm\./.test(definition),
         );
-        return valid.length ? `<definedNames>${valid.join("")}</definedNames>` : "";
+        return valid.length
+          ? `<definedNames>${valid.join("")}</definedNames>`
+          : "";
       },
     );
     zip.file("xl/workbook.xml", workbookXml);
@@ -455,7 +489,10 @@ async function stripInvalidWorkbookParts(buffer) {
   for (const name of sheetFiles) {
     const sheetXml = (await zip.file(name).async("string"))
       .replace(/<conditionalFormatting\b[^>]*\/>/g, "")
-      .replace(/<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g, "");
+      .replace(
+        /<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g,
+        "",
+      );
     zip.file(name, sheetXml);
   }
 
@@ -699,9 +736,10 @@ async function buildCustomerQuoteWorkbook(bundles) {
   const quote = firstBundle.quote;
   const sale = firstBundle.sale_profile || {};
   const customerName = quote.customer_name || "";
-  const quoteNoLabel = bundles.length === 1
-    ? `Số Báo Giá: ${quote.quote_no || ""}`
-    : `Số Báo Giá: Tổng hợp ${bundles.length} báo giá`;
+  const quoteNoLabel =
+    bundles.length === 1
+      ? `Số Báo Giá: ${quote.quote_no || ""}`
+      : `Số Báo Giá: Tổng hợp ${bundles.length} báo giá`;
   const saleName = sale.sale_name || quote.created_by || "";
   const salePhone = sale.sale_phone || "";
   const saleEmail = sale.sale_email || "";
@@ -710,10 +748,27 @@ async function buildCustomerQuoteWorkbook(bundles) {
   quoteWs.getCell("I6").value = formatDateVN(quote.created_at || exportDate);
   quoteWs.getCell("I8").value = quoteNoLabel;
   setLabeledText(quoteWs.getCell("B10"), "Khách hàng: ", customerName);
-  setLabeledText(quoteWs.getCell("B11"), "Địa chỉ: ", quote.customer_address || "");
-  setLabeledText(quoteWs.getCell("B12"), "Người liên hệ: ", quote.contact_name || "");
-  setLabeledText(quoteWs.getCell("I12"), "Chức vụ:", quote.contact_title || "", true);
-  setLabeledText(quoteWs.getCell("B13"), "Di động: ", quote.contact_phone || "");
+  setLabeledText(
+    quoteWs.getCell("B11"),
+    "Địa chỉ: ",
+    quote.customer_address || "",
+  );
+  setLabeledText(
+    quoteWs.getCell("B12"),
+    "Người liên hệ: ",
+    quote.contact_name || "",
+  );
+  setLabeledText(
+    quoteWs.getCell("I12"),
+    "Chức vụ:",
+    quote.contact_title || "",
+    true,
+  );
+  setLabeledText(
+    quoteWs.getCell("B13"),
+    "Di động: ",
+    quote.contact_phone || "",
+  );
   setLabeledText(quoteWs.getCell("I13"), "Email: ", quote.contact_email || "");
   setLabeledText(quoteWs.getCell("B15"), "Người báo giá: ", saleName);
   setLabeledText(quoteWs.getCell("B16"), "Điện Thoại: ", salePhone);
@@ -750,7 +805,8 @@ async function buildCustomerQuoteWorkbook(bundles) {
           ) * componentExchangeRate
         : 0;
     const boardVtlk = componentTotalVnd;
-    const legacyVtlk = componentTotalVnd > 0 ? componentTotalVnd : pl1.vtlkTotal;
+    const legacyVtlk =
+      componentTotalVnd > 0 ? componentTotalVnd : pl1.vtlkTotal;
 
     let pcb;
     let pcba;
@@ -784,7 +840,8 @@ async function buildCustomerQuoteWorkbook(bundles) {
       vtlk,
       hValue,
       unitTotal,
-      amount: Math.round((Number(unitTotal) * boardQty + Number.EPSILON) * 100) / 100,
+      amount:
+        Math.round((Number(unitTotal) * boardQty + Number.EPSILON) * 100) / 100,
       leadTime: b.quote.lead_time || "",
       pl1Rows: pl1.rows,
     };
@@ -818,7 +875,10 @@ async function buildCustomerQuoteWorkbook(bundles) {
   if (!anchors.length) applyCompanyInfoFallback(quoteWs);
 
   const buffer = await wb.xlsx.writeBuffer();
-  const withCompanyHeader = await injectCompanyHeader(Buffer.from(buffer), anchors);
+  const withCompanyHeader = await injectCompanyHeader(
+    Buffer.from(buffer),
+    anchors,
+  );
   return stripInvalidWorkbookParts(withCompanyHeader);
 }
 

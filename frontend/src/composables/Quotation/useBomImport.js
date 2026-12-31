@@ -28,24 +28,44 @@ function findHeader(headers, regex, used) {
   return found ? found.value : "";
 }
 
+function sheetRows(worksheet) {
+  return XLSX.utils.sheet_to_json(worksheet, {
+    header: 1,
+    defval: "",
+    blankrows: true,
+    raw: false,
+  });
+}
+
+function cell(row, index) {
+  if (index === "" || index == null) return "";
+  const value = row[index];
+  if (value == null) return "";
+  return String(value).trim();
+}
+
 export function useBomImport() {
   const fileName = ref("");
   let workbookData = null;
   const sheetName = ref("");
   const sheetNames = ref([]);
+  const sheetConfigs = ref({});
   const rawRows = ref([]);
   const previewRows = ref([]);
   const headerRow = ref(0);
   const mapping = ref({ ...EMPTY_MAPPING });
   const error = ref("");
 
-  const rowOptions = computed(() => {
-    const max = Math.max(0, Math.min(15, rawRows.value.length - 1));
+  function rowOptionsFor(name = sheetName.value) {
+    const rows = sheetConfigs.value[name]?.rawRows || rawRows.value;
+    const max = Math.max(0, Math.min(15, rows.length - 1));
     return Array.from({ length: max + 1 }, (_, index) => ({
       title: `Dòng ${index + 1}`,
       value: index,
     }));
-  });
+  }
+
+  const rowOptions = computed(() => rowOptionsFor());
 
   const sheetOptions = computed(() =>
     sheetNames.value.map((name) => ({
@@ -54,21 +74,23 @@ export function useBomImport() {
     })),
   );
 
-  const columnOptions = computed(() => {
-    const row = rawRows.value[headerRow.value] || [];
+  function columnOptionsFor(name = sheetName.value) {
+    const config = sheetConfigs.value[name];
+    const rows = config ? config.rawRows : rawRows.value;
+    const index = config ? config.headerRow : headerRow.value;
+    const row = rows[index] || [];
     return row.map((value, index) => ({
       title: value ? String(value) : `Cột ${index + 1}`,
       value: index,
     }));
-  });
+  }
 
-  const mappedPreview = computed(() => {
-    const lines = buildLines();
-    return lines.slice(0, 12);
-  });
+  const columnOptions = computed(() => columnOptionsFor());
 
-  function autoMap() {
-    const options = columnOptions.value;
+  function autoMapConfig(name) {
+    const config = sheetConfigs.value[name];
+    if (!config) return { ...EMPTY_MAPPING };
+    const options = columnOptionsFor(name);
     const used = new Set();
     const next = { ...EMPTY_MAPPING };
 
@@ -95,41 +117,71 @@ export function useBomImport() {
     assign("manufacturer", /(nhà|nha)\s*(sản|san)\s*(xuất|xuat).*(tham\s*khảo|tham\s*khao)?\s*1|^manufacturer$|^mfr$|^brand$|hãng|hang\b/i);
 
     if (next.mpn === "" && next.description === "") {
-      // fallback: nếu chỉ có 5 cột chuẩn của Altium/KiCad
       if (options[0]) next.designator = 0;
       if (options[1]) next.mpn = 1;
       if (options[2]) next.description = 2;
       if (options[4]) next.quantity = 4;
     }
 
-    mapping.value = next;
+    config.mapping = next;
+    if (name === sheetName.value) {
+      mapping.value = next;
+    }
+    return next;
   }
 
-  function parseSheet(name) {
-    const worksheet = workbookData?.Sheets?.[name];
-    if (!worksheet) {
-      rawRows.value = [];
-      previewRows.value = [];
-      return;
+  function autoMap() {
+    return autoMapConfig(sheetName.value);
+  }
+
+  function buildLines(name = sheetName.value) {
+    const config = sheetConfigs.value[name];
+    const rows = config ? config.rawRows : rawRows.value;
+    const start = Number(config ? config.headerRow : headerRow.value) + 1;
+    const currentMapping = config ? config.mapping : mapping.value;
+    const lines = [];
+    for (let i = start; i < rows.length; i++) {
+      const row = rows[i] || [];
+      const line = {
+        designator: cell(row, currentMapping.designator),
+        mpn: cell(row, currentMapping.mpn),
+        mpn2: cell(row, currentMapping.mpn2),
+        mpn3: cell(row, currentMapping.mpn3),
+        description: cell(row, currentMapping.description),
+        quantity: cell(row, currentMapping.quantity),
+        package: cell(row, currentMapping.package),
+        pad_count: cell(row, currentMapping.pad_count),
+        process_code: cell(row, currentMapping.process),
+        note: cell(row, currentMapping.note),
+        manufacturer: cell(row, currentMapping.manufacturer),
+        manufacturer2: cell(row, currentMapping.manufacturer2),
+        manufacturer3: cell(row, currentMapping.manufacturer3),
+      };
+      if (!line.designator && !line.mpn && !line.description) continue;
+      lines.push(line);
     }
-    const rows = XLSX.utils.sheet_to_json(worksheet, {
-      header: 1,
-      defval: "",
-      blankrows: true,
-      raw: false,
-    });
-    rawRows.value = rows;
-    headerRow.value = 0;
-    previewRows.value = rows.slice(0, 12);
-    mapping.value = { ...EMPTY_MAPPING };
-    autoMap();
+    return lines;
+  }
+
+  const mappedPreview = computed(() => buildLines().slice(0, 12));
+
+  function sheetRowCount(name) {
+    return buildLines(name).length;
+  }
+
+  function syncCurrent(name) {
+    const config = sheetConfigs.value[name];
+    rawRows.value = config?.rawRows || [];
+    headerRow.value = config?.headerRow || 0;
+    mapping.value = config?.mapping || { ...EMPTY_MAPPING };
+    previewRows.value = rawRows.value.slice(0, 12);
   }
 
   function changeSheet(name) {
     if (!name || !workbookData?.Sheets?.[name]) return;
     error.value = "";
     sheetName.value = name;
-    parseSheet(name);
+    syncCurrent(name);
   }
 
   async function loadFile(file) {
@@ -139,6 +191,7 @@ export function useBomImport() {
       workbookData = null;
       sheetName.value = "";
       sheetNames.value = [];
+      sheetConfigs.value = {};
       rawRows.value = [];
       previewRows.value = [];
       headerRow.value = 0;
@@ -149,55 +202,40 @@ export function useBomImport() {
       const buffer = await file.arrayBuffer();
       workbookData = XLSX.read(buffer, { type: "array" });
       sheetNames.value = workbookData.SheetNames || [];
+      sheetConfigs.value = {};
+      sheetNames.value.forEach((name) => {
+        const rows = sheetRows(workbookData.Sheets[name]);
+        sheetConfigs.value[name] = {
+          rawRows: rows,
+          headerRow: 0,
+          mapping: { ...EMPTY_MAPPING },
+        };
+        autoMapConfig(name);
+      });
       const selectedName = sheetNames.value[0] || "";
       sheetName.value = selectedName;
       fileName.value = file.name;
-      parseSheet(selectedName);
+      syncCurrent(selectedName);
     } catch (err) {
       console.error("Đọc BOM lỗi:", err);
       workbookData = null;
       sheetName.value = "";
       sheetNames.value = [];
+      sheetConfigs.value = {};
+      rawRows.value = [];
+      previewRows.value = [];
+      headerRow.value = 0;
+      mapping.value = { ...EMPTY_MAPPING };
       error.value = "Không đọc được file BOM. Vui lòng kiểm tra lại file Excel.";
     }
   }
 
-  function changeHeaderRow(value) {
-    headerRow.value = value;
-    autoMap();
-  }
-
-  function cell(row, index) {
-    if (index === "" || index == null) return "";
-    const value = row[index];
-    if (value == null) return "";
-    return String(value).trim();
-  }
-
-  function buildLines() {
-    const start = Number(headerRow.value) + 1;
-    const lines = [];
-    for (let i = start; i < rawRows.value.length; i++) {
-      const row = rawRows.value[i] || [];
-      const line = {
-        designator: cell(row, mapping.value.designator),
-        mpn: cell(row, mapping.value.mpn),
-        mpn2: cell(row, mapping.value.mpn2),
-        mpn3: cell(row, mapping.value.mpn3),
-        description: cell(row, mapping.value.description),
-        quantity: cell(row, mapping.value.quantity),
-        package: cell(row, mapping.value.package),
-        pad_count: cell(row, mapping.value.pad_count),
-        process_code: cell(row, mapping.value.process),
-        note: cell(row, mapping.value.note),
-        manufacturer: cell(row, mapping.value.manufacturer),
-        manufacturer2: cell(row, mapping.value.manufacturer2),
-        manufacturer3: cell(row, mapping.value.manufacturer3),
-      };
-      if (!line.designator && !line.mpn && !line.description) continue;
-      lines.push(line);
-    }
-    return lines;
+  function changeHeaderRow(value, name = sheetName.value) {
+    const config = sheetConfigs.value[name];
+    if (!config) return;
+    config.headerRow = Number(value) || 0;
+    if (name === sheetName.value) headerRow.value = config.headerRow;
+    autoMapConfig(name);
   }
 
   function reset() {
@@ -205,6 +243,7 @@ export function useBomImport() {
     workbookData = null;
     sheetName.value = "";
     sheetNames.value = [];
+    sheetConfigs.value = {};
     rawRows.value = [];
     previewRows.value = [];
     headerRow.value = 0;
@@ -217,18 +256,22 @@ export function useBomImport() {
     sheetName,
     sheetNames,
     sheetOptions,
+    sheetConfigs,
     rawRows,
     previewRows,
     headerRow,
     mapping,
     error,
     rowOptions,
+    rowOptionsFor,
     columnOptions,
+    columnOptionsFor,
     mappedPreview,
     loadFile,
     changeHeaderRow,
     changeSheet,
     buildLines,
+    sheetRowCount,
     autoMap,
     reset,
   };
